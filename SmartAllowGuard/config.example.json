@@ -1,0 +1,51 @@
+{
+  "allowed_folders": [
+    "C:\\Projects\\MyApp"
+  ],
+  "allowed_processes": [
+    "devenv.exe",
+    "Code.exe",
+    "WindowsTerminal.exe"
+  ],
+  "allowed_screen_region": {
+    "enabled": true,
+    "x": 100,
+    "y": 100,
+    "width": 1200,
+    "height": 800
+  },
+  "allowed_button_texts": [
+    "Allow",
+    "Allow access",
+    "Yes",
+    "Continue"
+  ],
+  "blocked_keywords": [
+    "delete",
+    "format",
+    "uninstall",
+    "firewall",
+    "administrator",
+    "registry",
+    "credential",
+    "password",
+    "payment",
+    "outside",
+    "system32",
+    "powershell -enc",
+    "rm -rf",
+    "del /f",
+    "regedit",
+    "runas"
+  ],
+  "safe_mode": "ask_before_clicking",
+  "dry_run": true,
+  "poll_interval_ms": 500,
+  "rate_limit": {
+    "min_cooldown_seconds": 3.0,
+    "max_clicks_per_minute": 6,
+    "same_dialog_cooldown_seconds": 15.0
+  },
+  "hotkey_toggle_pause": "Ctrl+Alt+P",
+  "auto_pause_on_blocked_keyword": true
+}

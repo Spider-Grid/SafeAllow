@@ -1,0 +1,6 @@
+{
+  "name": "SmartAllowGuard",
+  "description": "Context-aware Windows desktop permission guard with strict folder, process, screen region, and keyword safety rules, interactive simulator, and standalone .exe project bundle.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
