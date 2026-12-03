@@ -18,7 +18,6 @@ import clickExecutorPyRaw from '../../SmartAllowGuard/smartallowguard/click_exec
 import guiPyRaw from '../../SmartAllowGuard/smartallowguard/gui.py?raw';
 import testsInitPyRaw from '../../SmartAllowGuard/tests/__init__.py?raw';
 import testPolicyPyRaw from '../../SmartAllowGuard/tests/test_policy_engine.py?raw';
-import type { GuardConfig } from '../engine/policyEngine';
 
 export interface ProjectFileEntry {
   path: string;
@@ -149,27 +148,3 @@ export const DESKTOP_PROJECT_FILES: ProjectFileEntry[] = [
     content: testPolicyPyRaw,
   },
 ];
-
-export async function downloadDesktopZip(liveConfig?: GuardConfig): Promise<void> {
-  const JSZip = (await import('jszip')).default;
-  const zip = new JSZip();
-  const root = zip.folder('SmartAllowGuard');
-  if (!root) return;
-
-  for (const file of DESKTOP_PROJECT_FILES) {
-    root.file(file.path, file.content);
-  }
-  if (liveConfig) {
-    root.file('config.json', JSON.stringify(liveConfig, null, 2));
-  }
-
-  const blob = await zip.generateAsync({ type: 'blob' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'SmartAllowGuard-Windows.zip';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-}

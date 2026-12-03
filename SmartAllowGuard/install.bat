@@ -1,21 +1,34 @@
 @echo off
-setlocal EnableExtensions
+setlocal EnableExtensions EnableDelayedExpansion
 cd /d "%~dp0"
 
 echo ========================================================
 echo   SmartAllowGuard - Windows Desktop PC Installer
 echo ========================================================
 
-where python >nul 2>&1
-if errorlevel 1 (
-    echo [ERROR] Python 3.11+ is not installed or not on PATH.
+set "PY_CMD="
+where py >nul 2>&1
+if not errorlevel 1 (
+    py -3 --version >nul 2>&1
+    if not errorlevel 1 set "PY_CMD=py -3"
+)
+if not defined PY_CMD (
+    where python >nul 2>&1
+    if not errorlevel 1 (
+        python --version >nul 2>&1
+        if not errorlevel 1 set "PY_CMD=python"
+    )
+)
+
+if not defined PY_CMD (
+    echo [ERROR] Python 3.11+ was not found on PATH or via the Windows 'py' launcher.
     echo Download Python from https://www.python.org/downloads/ and check "Add Python to PATH".
     pause
     exit /b 1
 )
 
 set "INSTALL_DIR=%LOCALAPPDATA%\SmartAllowGuard"
-echo [1/5] Installing into "%INSTALL_DIR%"...
+echo [1/5] Installing files to "%INSTALL_DIR%"...
 if not exist "%INSTALL_DIR%" mkdir "%INSTALL_DIR%"
 
 xcopy /E /I /Y "%~dp0smartallowguard" "%INSTALL_DIR%\smartallowguard" >nul
@@ -30,9 +43,9 @@ if not exist "%INSTALL_DIR%\config.json" (
     copy /Y "%~dp0config.example.json" "%INSTALL_DIR%\config.json" >nul
 )
 
-echo [2/5] Setting up Python virtual environment...
+echo [2/5] Creating Python virtual environment...
 if not exist "%INSTALL_DIR%\.venv\Scripts\python.exe" (
-    python -m venv "%INSTALL_DIR%\.venv"
+    %PY_CMD% -m venv "%INSTALL_DIR%\.venv"
     if errorlevel 1 (
         echo [ERROR] Failed to create virtual environment.
         pause
@@ -41,31 +54,36 @@ if not exist "%INSTALL_DIR%\.venv\Scripts\python.exe" (
 )
 
 echo [3/5] Installing SmartAllowGuard dependencies...
-"%INSTALL_DIR%\.venv\Scripts\python.exe" -m pip install --quiet --upgrade pip
-"%INSTALL_DIR%\.venv\Scripts\python.exe" -m pip install --quiet -r "%INSTALL_DIR%\requirements.txt"
+"%INSTALL_DIR%\.venv\Scripts\python.exe" -m pip install --upgrade pip
+"%INSTALL_DIR%\.venv\Scripts\python.exe" -m pip install -r "%INSTALL_DIR%\requirements.txt"
 if errorlevel 1 (
-    echo [ERROR] Failed to install dependencies. Check internet connection and try again.
+    echo [ERROR] Dependency installation failed. Check internet connection and try again.
     pause
     exit /b 1
 )
 
-echo [4/5] Creating Desktop and Start Menu shortcuts...
-set "PYTHONW=%INSTALL_DIR%\.venv\Scripts\pythonw.exe"
-set "START_MENU=%APPDATA%\Microsoft\Windows\Start Menu\Programs\SmartAllowGuard.lnk"
-set "DESKTOP_LNK=%USERPROFILE%\Desktop\SmartAllowGuard.lnk"
+echo [4/5] Verifying installation and creating Desktop / Start Menu shortcuts...
+"%INSTALL_DIR%\.venv\Scripts\python.exe" -c "import tkinter, customtkinter, uiautomation, psutil; print('Imports OK')"
+if errorlevel 1 (
+    echo [ERROR] Required GUI or UIAutomation modules failed to import.
+    pause
+    exit /b 1
+)
 
+set "PYTHONW=%INSTALL_DIR%\.venv\Scripts\pythonw.exe"
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$ws = New-Object -ComObject WScript.Shell; " ^
-  "$s1 = $ws.CreateShortcut('%DESKTOP_LNK%'); $s1.TargetPath = '%PYTHONW%'; $s1.Arguments = '-m smartallowguard'; $s1.WorkingDirectory = '%INSTALL_DIR%'; $s1.Description = 'SmartAllowGuard Context-Aware Permission Guard'; $s1.Save(); " ^
-  "$s2 = $ws.CreateShortcut('%START_MENU%'); $s2.TargetPath = '%PYTHONW%'; $s2.Arguments = '-m smartallowguard'; $s2.WorkingDirectory = '%INSTALL_DIR%'; $s2.Description = 'SmartAllowGuard Context-Aware Permission Guard'; $s2.Save()"
+  "$desktop = [Environment]::GetFolderPath('Desktop'); " ^
+  "$programs = [Environment]::GetFolderPath('Programs'); " ^
+  "$s1 = $ws.CreateShortcut((Join-Path $desktop 'SmartAllowGuard.lnk')); $s1.TargetPath = '%PYTHONW%'; $s1.Arguments = '-m smartallowguard'; $s1.WorkingDirectory = '%INSTALL_DIR%'; $s1.Description = 'SmartAllowGuard Context-Aware Permission Guard'; $s1.Save(); " ^
+  "$s2 = $ws.CreateShortcut((Join-Path $programs 'SmartAllowGuard.lnk')); $s2.TargetPath = '%PYTHONW%'; $s2.Arguments = '-m smartallowguard'; $s2.WorkingDirectory = '%INSTALL_DIR%'; $s2.Description = 'SmartAllowGuard Context-Aware Permission Guard'; $s2.Save()"
 
 echo [5/5] Launching SmartAllowGuard...
 start "" /D "%INSTALL_DIR%" "%PYTHONW%" -m smartallowguard
 
 echo.
 echo [SUCCESS] SmartAllowGuard is installed and running!
-echo  - Desktop Shortcut: %DESKTOP_LNK%
-echo  - Install Folder:   %INSTALL_DIR%
-echo  - Look for the floating SmartAllowGuard bar on your screen.
+echo  - Install Folder: %INSTALL_DIR%
+echo  - Look for the Floating SmartAllowGuard bar on your screen.
 pause
 endlocal

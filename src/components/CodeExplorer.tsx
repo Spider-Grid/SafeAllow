@@ -1,16 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Copy, Download, FileCode2, Terminal } from 'lucide-react';
-import { DESKTOP_PROJECT_FILES, downloadDesktopZip } from '../data/desktopProject';
-import type { GuardConfig } from '../engine/policyEngine';
+import { Check, Copy, FileCode2, Terminal } from 'lucide-react';
+import { DESKTOP_PROJECT_FILES } from '../data/desktopProject';
 
-interface CodeExplorerProps {
-  config: GuardConfig;
-}
-
-export const CodeExplorer: React.FC<CodeExplorerProps> = ({ config }) => {
+export const CodeExplorer: React.FC = () => {
   const [selectedPath, setSelectedPath] = useState<string>(DESKTOP_PROJECT_FILES[0].path);
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
-  const [downloading, setDownloading] = useState(false);
 
   const activeFile = useMemo(
     () => DESKTOP_PROJECT_FILES.find((f) => f.path === selectedPath) ?? DESKTOP_PROJECT_FILES[0],
@@ -23,38 +17,18 @@ export const CodeExplorer: React.FC<CodeExplorerProps> = ({ config }) => {
     setTimeout(() => setCopiedPath(null), 1800);
   };
 
-  const handleDownloadZip = async () => {
-    setDownloading(true);
-    try {
-      await downloadDesktopZip(config);
-    } finally {
-      setDownloading(false);
-    }
-  };
-
   const lineCount = activeFile.content.split('\n').length;
 
   return (
     <div className="space-y-6">
       <div className="bg-white border border-slate-200 rounded-lg p-5">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">
-              Windows PC Installer &amp; Standalone .exe Build Instructions
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Complete Python 3.11+ · CustomTkinter Floating HUD · UIA Zero-Mouse Invoke · {DESKTOP_PROJECT_FILES.length} files.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={handleDownloadZip}
-            disabled={downloading}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-60 rounded-md transition-colors whitespace-nowrap shrink-0"
-          >
-            <Download className="w-4 h-4" />
-            {downloading ? 'Packaging ZIP...' : 'Download Full Project (.zip)'}
-          </button>
+        <div className="pb-4 border-b border-slate-200">
+          <h2 className="text-base font-semibold text-slate-900">
+            Windows PC Installer &amp; Standalone .exe Build Instructions
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            All {DESKTOP_PROJECT_FILES.length} Windows desktop files live in the <code className="font-mono text-slate-800">SmartAllowGuard/</code> folder of this repository.
+          </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-4 text-xs">
@@ -64,9 +38,9 @@ export const CodeExplorer: React.FC<CodeExplorerProps> = ({ config }) => {
               01. Install on Windows PC
             </div>
             <p className="text-slate-600 leading-relaxed">
-              Extract the ZIP (or clone from GitHub) and double-click{' '}
+              Push/clone this repository to your Windows 10/11 PC (with Python 3.11+ installed), open <code className="font-mono text-slate-900">SmartAllowGuard\</code>, and double-click{' '}
               <code className="font-mono text-slate-900">install.bat</code>. It installs to{' '}
-              <code className="font-mono">%LOCALAPPDATA%\SmartAllowGuard</code>, creates Desktop &amp; Start Menu shortcuts, and launches the floating HUD on screen.
+              <code className="font-mono">%LOCALAPPDATA%\SmartAllowGuard</code>, creates Desktop &amp; Start Menu shortcuts, and launches the floating HUD.
             </p>
           </div>
 
@@ -76,9 +50,9 @@ export const CodeExplorer: React.FC<CodeExplorerProps> = ({ config }) => {
               02. Build Standalone .exe
             </div>
             <p className="text-slate-600 leading-relaxed">
-              Run <code className="font-mono text-slate-900">build_exe.bat</code> to execute unit tests and compile{' '}
+              Run <code className="font-mono text-slate-900">build_exe.bat</code> inside <code className="font-mono">SmartAllowGuard\</code> to run unit tests and compile{' '}
               <code className="font-mono text-slate-900">dist\SmartAllowGuard.exe</code> via{' '}
-              <code className="font-mono">SmartAllowGuard.spec</code> (or use <code className="font-mono">installer\SmartAllowGuard.iss</code> for a Setup wizard).
+              <code className="font-mono">SmartAllowGuard.spec</code>.
             </p>
           </div>
 

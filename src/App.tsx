@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Code2,
-  Download,
   OctagonAlert,
   Pause,
   Play,
@@ -11,7 +10,6 @@ import {
 import { CodeExplorer } from './components/CodeExplorer';
 import { GuardSimulator } from './components/GuardSimulator';
 import { PolicyEditor } from './components/PolicyEditor';
-import { downloadDesktopZip } from './data/desktopProject';
 import {
   type ActivityLogEntry,
   createRateTracker,
@@ -27,7 +25,7 @@ type ActiveTab = 'simulator' | 'policy' | 'code';
 const TAB_LABELS: Record<ActiveTab, string> = {
   simulator: 'Simulator & Floating HUD',
   policy: 'Policy & Config',
-  code: 'Installer, Code & .exe Build',
+  code: 'Desktop Files & .exe Build',
 };
 
 export function App() {
@@ -42,7 +40,6 @@ export function App() {
     context: DialogContext;
     decision: EvaluationDecision;
   } | null>(null);
-  const [downloadingZip, setDownloadingZip] = useState<boolean>(false);
 
   const rateTrackerRef = useRef(createRateTracker());
 
@@ -202,15 +199,6 @@ export function App() {
     rateTrackerRef.current = createRateTracker();
   };
 
-  const handleDownloadZip = async () => {
-    setDownloadingZip(true);
-    try {
-      await downloadDesktopZip(config);
-    } finally {
-      setDownloadingZip(false);
-    }
-  };
-
   const statusText = emergencyStopped
     ? 'Emergency Stopped'
     : guardActive
@@ -238,7 +226,7 @@ export function App() {
               [
                 { id: 'simulator', label: 'Simulator & Floating HUD', icon: Shield },
                 { id: 'policy', label: 'Policy & Config', icon: SlidersHorizontal },
-                { id: 'code', label: 'Installer & .exe Build', icon: Code2 },
+                { id: 'code', label: 'Desktop Files & .exe Build', icon: Code2 },
               ] as const
             ).map((item) => {
               const Icon = item.icon;
@@ -373,12 +361,10 @@ export function App() {
             </span>
             <button
               type="button"
-              onClick={handleDownloadZip}
-              disabled={downloadingZip}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-60 rounded-md transition-colors whitespace-nowrap shrink-0"
+              onClick={() => setActiveTab(activeTab === 'code' ? 'simulator' : 'code')}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0"
             >
-              <Download className="w-3.5 h-3.5" />
-              {downloadingZip ? 'Packaging...' : 'Download Windows Project (.zip)'}
+              {activeTab === 'code' ? 'Back to Simulator' : 'View Desktop Code & .exe Guide'}
             </button>
           </div>
         </header>
@@ -404,7 +390,7 @@ export function App() {
           {activeTab === 'policy' && (
             <PolicyEditor config={config} onChangeConfig={setConfig} />
           )}
-          {activeTab === 'code' && <CodeExplorer config={config} />}
+          {activeTab === 'code' && <CodeExplorer />}
         </main>
       </div>
 

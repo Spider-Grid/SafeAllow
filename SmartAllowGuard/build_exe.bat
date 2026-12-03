@@ -1,17 +1,30 @@
 @echo off
-setlocal
+setlocal EnableExtensions
 cd /d "%~dp0"
 
-where python >nul 2>&1
-if errorlevel 1 (
-    echo [ERROR] Python 3.11+ was not found on PATH.
+set "PY_CMD="
+where py >nul 2>&1
+if not errorlevel 1 (
+    py -3 --version >nul 2>&1
+    if not errorlevel 1 set "PY_CMD=py -3"
+)
+if not defined PY_CMD (
+    where python >nul 2>&1
+    if not errorlevel 1 (
+        python --version >nul 2>&1
+        if not errorlevel 1 set "PY_CMD=python"
+    )
+)
+
+if not defined PY_CMD (
+    echo [ERROR] Python 3.11+ was not found on PATH or via 'py -3'.
     pause
     exit /b 1
 )
 
 if not exist ".venv\Scripts\python.exe" (
     echo [SmartAllowGuard] Creating virtual environment...
-    python -m venv .venv
+    %PY_CMD% -m venv .venv
     if errorlevel 1 (
         pause
         exit /b 1
