@@ -27,7 +27,7 @@ export const CodeExplorer: React.FC = () => {
             Windows PC Installer &amp; Standalone .exe Build Instructions
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            All {DESKTOP_PROJECT_FILES.length} Windows desktop files live in the <code className="font-mono text-blue-700">SmartAllowGuard/</code> folder of this repository.
+            All {DESKTOP_PROJECT_FILES.length} Windows desktop files live in the <code className="font-mono text-blue-700">SafeAllow/</code> folder of this repository (SmartAllowGuard engine).
           </p>
         </div>
 
@@ -38,9 +38,9 @@ export const CodeExplorer: React.FC = () => {
               01. Install on Windows PC
             </div>
             <p className="text-slate-600 leading-relaxed">
-              Push or clone this repository to your Windows 10/11 PC (Python 3.11+), open <code className="font-mono text-slate-900">SmartAllowGuard\</code>, and run{' '}
+              Push or clone this repository to your Windows 10/11 PC (Python 3.11+), open <code className="font-mono text-slate-900">SafeAllow\</code>, and run{' '}
               <code className="font-mono text-slate-900">install.bat</code>. It installs to{' '}
-              <code className="font-mono text-slate-800">%LOCALAPPDATA%\SmartAllowGuard</code>, creates Desktop &amp; Start Menu shortcuts, and launches the floating HUD.
+              <code className="font-mono text-slate-800">%LOCALAPPDATA%\SafeAllow</code>, creates Desktop &amp; Start Menu shortcuts, and launches the floating HUD.
             </p>
           </div>
 
@@ -50,9 +50,9 @@ export const CodeExplorer: React.FC = () => {
               02. Build Standalone .exe
             </div>
             <p className="text-slate-600 leading-relaxed">
-              Run <code className="font-mono text-slate-900">build_exe.bat</code> inside <code className="font-mono text-slate-900">SmartAllowGuard\</code> to run unit tests and compile{' '}
-              <code className="font-mono text-slate-900">dist\SmartAllowGuard.exe</code> via{' '}
-              <code className="font-mono text-slate-800">SmartAllowGuard.spec</code>.
+              Run <code className="font-mono text-slate-900">build_exe.bat</code> inside <code className="font-mono text-slate-900">SafeAllow\</code> to run unit tests and compile{' '}
+              <code className="font-mono text-slate-900">dist\SafeAllow.exe</code> via{' '}
+              <code className="font-mono text-slate-800">SafeAllow.spec</code>.
             </p>
           </div>
 
@@ -70,8 +70,9 @@ export const CodeExplorer: React.FC = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 bg-white border border-slate-200 rounded-lg overflow-hidden shadow-xs">
         <aside className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-slate-200 bg-slate-50 p-3">
-          <div className="px-2 py-1.5 text-xs font-semibold text-slate-500">
-            SmartAllowGuard/
+          <div className="px-2 py-1.5 flex items-baseline justify-between gap-2">
+            <span className="text-xs font-semibold text-slate-700">SafeAllow/</span>
+            <span className="text-[10px] text-slate-400">SmartAllowGuard</span>
           </div>
           <nav className="space-y-0.5 mt-1 max-h-[640px] overflow-y-auto">
             {DESKTOP_PROJECT_FILES.map((file) => {

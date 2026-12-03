@@ -1,23 +1,23 @@
-import readmeRaw from '../../SmartAllowGuard/README.md?raw';
-import pyprojectRaw from '../../SmartAllowGuard/pyproject.toml?raw';
-import specRaw from '../../SmartAllowGuard/SmartAllowGuard.spec?raw';
-import requirementsRaw from '../../SmartAllowGuard/requirements.txt?raw';
-import configExampleRaw from '../../SmartAllowGuard/config.example.json?raw';
-import installBatRaw from '../../SmartAllowGuard/install.bat?raw';
-import uninstallBatRaw from '../../SmartAllowGuard/uninstall.bat?raw';
-import runBatRaw from '../../SmartAllowGuard/run.bat?raw';
-import buildExeBatRaw from '../../SmartAllowGuard/build_exe.bat?raw';
-import innoIssRaw from '../../SmartAllowGuard/installer/SmartAllowGuard.iss?raw';
-import initPyRaw from '../../SmartAllowGuard/smartallowguard/__init__.py?raw';
-import mainPyRaw from '../../SmartAllowGuard/smartallowguard/__main__.py?raw';
-import modelsPyRaw from '../../SmartAllowGuard/smartallowguard/models.py?raw';
-import configManagerPyRaw from '../../SmartAllowGuard/smartallowguard/config_manager.py?raw';
-import policyEnginePyRaw from '../../SmartAllowGuard/smartallowguard/policy_engine.py?raw';
-import windowDetectorPyRaw from '../../SmartAllowGuard/smartallowguard/window_detector.py?raw';
-import clickExecutorPyRaw from '../../SmartAllowGuard/smartallowguard/click_executor.py?raw';
-import guiPyRaw from '../../SmartAllowGuard/smartallowguard/gui.py?raw';
-import testsInitPyRaw from '../../SmartAllowGuard/tests/__init__.py?raw';
-import testPolicyPyRaw from '../../SmartAllowGuard/tests/test_policy_engine.py?raw';
+import readmeRaw from '../../SafeAllow/README.md?raw';
+import pyprojectRaw from '../../SafeAllow/pyproject.toml?raw';
+import specRaw from '../../SafeAllow/SafeAllow.spec?raw';
+import requirementsRaw from '../../SafeAllow/requirements.txt?raw';
+import configExampleRaw from '../../SafeAllow/config.example.json?raw';
+import installBatRaw from '../../SafeAllow/install.bat?raw';
+import uninstallBatRaw from '../../SafeAllow/uninstall.bat?raw';
+import runBatRaw from '../../SafeAllow/run.bat?raw';
+import buildExeBatRaw from '../../SafeAllow/build_exe.bat?raw';
+import innoIssRaw from '../../SafeAllow/installer/SafeAllow.iss?raw';
+import initPyRaw from '../../SafeAllow/smartallowguard/__init__.py?raw';
+import mainPyRaw from '../../SafeAllow/smartallowguard/__main__.py?raw';
+import modelsPyRaw from '../../SafeAllow/smartallowguard/models.py?raw';
+import configManagerPyRaw from '../../SafeAllow/smartallowguard/config_manager.py?raw';
+import policyEnginePyRaw from '../../SafeAllow/smartallowguard/policy_engine.py?raw';
+import windowDetectorPyRaw from '../../SafeAllow/smartallowguard/window_detector.py?raw';
+import clickExecutorPyRaw from '../../SafeAllow/smartallowguard/click_executor.py?raw';
+import guiPyRaw from '../../SafeAllow/smartallowguard/gui.py?raw';
+import testsInitPyRaw from '../../SafeAllow/tests/__init__.py?raw';
+import testPolicyPyRaw from '../../SafeAllow/tests/test_policy_engine.py?raw';
 
 export interface ProjectFileEntry {
   path: string;
@@ -54,19 +54,19 @@ export const DESKTOP_PROJECT_FILES: ProjectFileEntry[] = [
   {
     path: 'build_exe.bat',
     language: 'batch',
-    description: 'One-click test runner & standalone SmartAllowGuard.exe builder',
+    description: 'One-click test runner & standalone SafeAllow.exe builder',
     content: buildExeBatRaw,
   },
   {
-    path: 'SmartAllowGuard.spec',
+    path: 'SafeAllow.spec',
     language: 'python',
     description: 'PyInstaller spec collecting CustomTkinter, UIAutomation & tray assets',
     content: specRaw,
   },
   {
-    path: 'installer/SmartAllowGuard.iss',
+    path: 'installer/SafeAllow.iss',
     language: 'text',
-    description: 'Optional Inno Setup script to build SmartAllowGuard-Setup.exe wizard',
+    description: 'Optional Inno Setup script to build SafeAllow-Setup.exe wizard',
     content: innoIssRaw,
   },
   {

@@ -23,7 +23,7 @@ if not defined PY_CMD (
 )
 
 if not exist ".venv\Scripts\python.exe" (
-    echo [SmartAllowGuard] Creating virtual environment...
+    echo [SafeAllow] Creating virtual environment...
     %PY_CMD% -m venv .venv
     if errorlevel 1 (
         pause
@@ -31,7 +31,7 @@ if not exist ".venv\Scripts\python.exe" (
     )
 )
 
-echo [SmartAllowGuard] Installing dependencies and PyInstaller...
+echo [SafeAllow] Installing dependencies and PyInstaller...
 ".venv\Scripts\python.exe" -m pip install --quiet --upgrade pip
 ".venv\Scripts\python.exe" -m pip install --quiet -r requirements.txt
 if errorlevel 1 (
@@ -39,7 +39,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [SmartAllowGuard] Running safety policy unit tests...
+echo [SafeAllow] Running safety policy unit tests...
 ".venv\Scripts\python.exe" -m unittest discover -s tests -v
 if errorlevel 1 (
     echo [ERROR] Unit tests failed. Aborting .exe build.
@@ -47,8 +47,8 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [SmartAllowGuard] Building standalone SmartAllowGuard.exe via SmartAllowGuard.spec...
-".venv\Scripts\pyinstaller.exe" --noconfirm --clean SmartAllowGuard.spec
+echo [SafeAllow] Building standalone SafeAllow.exe via SafeAllow.spec...
+".venv\Scripts\pyinstaller.exe" --noconfirm --clean SafeAllow.spec
 if errorlevel 1 (
     echo [ERROR] PyInstaller build failed.
     pause
@@ -60,8 +60,8 @@ if exist "config.example.json" (
 )
 
 echo.
-echo [SUCCESS] Standalone EXE built: dist\SmartAllowGuard.exe
-echo Run dist\SmartAllowGuard.exe directly (with config.json beside it),
-echo OR compile installer\SmartAllowGuard.iss with Inno Setup for a Setup Wizard .exe.
+echo [SUCCESS] Standalone EXE built: dist\SafeAllow.exe
+echo Run dist\SafeAllow.exe directly (with config.json beside it),
+echo OR compile installer\SafeAllow.iss with Inno Setup for a Setup Wizard .exe.
 pause
 endlocal

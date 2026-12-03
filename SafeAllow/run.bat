@@ -24,7 +24,7 @@ if not defined PY_CMD (
 )
 
 if not exist ".venv\Scripts\python.exe" (
-    echo [SmartAllowGuard] Creating virtual environment...
+    echo [SafeAllow] Creating virtual environment...
     %PY_CMD% -m venv .venv
     if errorlevel 1 (
         pause
@@ -32,7 +32,7 @@ if not exist ".venv\Scripts\python.exe" (
     )
 )
 
-echo [SmartAllowGuard] Installing/verifying dependencies...
+echo [SafeAllow] Installing/verifying dependencies...
 ".venv\Scripts\python.exe" -m pip install --quiet --upgrade pip
 ".venv\Scripts\python.exe" -m pip install --quiet -r requirements.txt
 if errorlevel 1 (
@@ -43,14 +43,14 @@ if errorlevel 1 (
 if not exist "config.json" (
     if exist "config.example.json" (
         copy /Y "config.example.json" "config.json" >nul
-        echo [SmartAllowGuard] Created initial config.json from config.example.json.
+        echo [SafeAllow] Created initial config.json from config.example.json.
     )
 )
 
-echo [SmartAllowGuard] Launching floating HUD and desktop console...
+echo [SafeAllow] Launching floating HUD and desktop console...
 ".venv\Scripts\python.exe" -m smartallowguard
 if errorlevel 1 (
-    echo [ERROR] SmartAllowGuard exited with an error.
+    echo [ERROR] SafeAllow exited with an error.
     pause
 )
 endlocal

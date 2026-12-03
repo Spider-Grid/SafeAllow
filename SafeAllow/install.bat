@@ -3,7 +3,7 @@ setlocal EnableExtensions EnableDelayedExpansion
 cd /d "%~dp0"
 
 echo ========================================================
-echo   SmartAllowGuard - Windows Desktop PC Installer
+echo   SafeAllow (SmartAllowGuard) - Windows Desktop PC Installer
 echo ========================================================
 
 set "PY_CMD="
@@ -27,7 +27,7 @@ if not defined PY_CMD (
     exit /b 1
 )
 
-set "INSTALL_DIR=%LOCALAPPDATA%\SmartAllowGuard"
+set "INSTALL_DIR=%LOCALAPPDATA%\SafeAllow"
 echo [1/5] Installing files to "%INSTALL_DIR%"...
 if not exist "%INSTALL_DIR%" mkdir "%INSTALL_DIR%"
 
@@ -35,7 +35,7 @@ xcopy /E /I /Y "%~dp0smartallowguard" "%INSTALL_DIR%\smartallowguard" >nul
 xcopy /E /I /Y "%~dp0tests" "%INSTALL_DIR%\tests" >nul
 copy /Y "%~dp0requirements.txt" "%INSTALL_DIR%\requirements.txt" >nul
 copy /Y "%~dp0config.example.json" "%INSTALL_DIR%\config.example.json" >nul
-copy /Y "%~dp0SmartAllowGuard.spec" "%INSTALL_DIR%\SmartAllowGuard.spec" >nul
+copy /Y "%~dp0SafeAllow.spec" "%INSTALL_DIR%\SafeAllow.spec" >nul
 copy /Y "%~dp0run.bat" "%INSTALL_DIR%\run.bat" >nul
 copy /Y "%~dp0uninstall.bat" "%INSTALL_DIR%\uninstall.bat" >nul
 
@@ -53,7 +53,7 @@ if not exist "%INSTALL_DIR%\.venv\Scripts\python.exe" (
     )
 )
 
-echo [3/5] Installing SmartAllowGuard dependencies...
+echo [3/5] Installing SafeAllow dependencies...
 "%INSTALL_DIR%\.venv\Scripts\python.exe" -m pip install --upgrade pip
 "%INSTALL_DIR%\.venv\Scripts\python.exe" -m pip install -r "%INSTALL_DIR%\requirements.txt"
 if errorlevel 1 (
@@ -75,15 +75,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$ws = New-Object -ComObject WScript.Shell; " ^
   "$desktop = [Environment]::GetFolderPath('Desktop'); " ^
   "$programs = [Environment]::GetFolderPath('Programs'); " ^
-  "$s1 = $ws.CreateShortcut((Join-Path $desktop 'SmartAllowGuard.lnk')); $s1.TargetPath = '%PYTHONW%'; $s1.Arguments = '-m smartallowguard'; $s1.WorkingDirectory = '%INSTALL_DIR%'; $s1.Description = 'SmartAllowGuard Context-Aware Permission Guard'; $s1.Save(); " ^
-  "$s2 = $ws.CreateShortcut((Join-Path $programs 'SmartAllowGuard.lnk')); $s2.TargetPath = '%PYTHONW%'; $s2.Arguments = '-m smartallowguard'; $s2.WorkingDirectory = '%INSTALL_DIR%'; $s2.Description = 'SmartAllowGuard Context-Aware Permission Guard'; $s2.Save()"
+  "$s1 = $ws.CreateShortcut((Join-Path $desktop 'SafeAllow.lnk')); $s1.TargetPath = '%PYTHONW%'; $s1.Arguments = '-m smartallowguard'; $s1.WorkingDirectory = '%INSTALL_DIR%'; $s1.Description = 'SafeAllow (SmartAllowGuard) Context-Aware Permission Guard'; $s1.Save(); " ^
+  "$s2 = $ws.CreateShortcut((Join-Path $programs 'SafeAllow.lnk')); $s2.TargetPath = '%PYTHONW%'; $s2.Arguments = '-m smartallowguard'; $s2.WorkingDirectory = '%INSTALL_DIR%'; $s2.Description = 'SafeAllow (SmartAllowGuard) Context-Aware Permission Guard'; $s2.Save()"
 
-echo [5/5] Launching SmartAllowGuard...
+echo [5/5] Launching SafeAllow...
 start "" /D "%INSTALL_DIR%" "%PYTHONW%" -m smartallowguard
 
 echo.
-echo [SUCCESS] SmartAllowGuard is installed and running!
+echo [SUCCESS] SafeAllow is installed and running!
 echo  - Install Folder: %INSTALL_DIR%
-echo  - Look for the Floating SmartAllowGuard bar on your screen.
+echo  - Look for the Floating SafeAllow bar on your screen.
 pause
 endlocal

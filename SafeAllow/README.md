@@ -1,6 +1,7 @@
-# SmartAllowGuard
+# SafeAllow
+*SmartAllowGuard Engine*
 
-**SmartAllowGuard** is a context-aware, non-intrusive Windows desktop permission guard. It sits lightly on screen as an **always-on-top Floating HUD** (plus system tray icon) and only clicks or prompts for approval when every deterministic safety guardrail passes:
+**SafeAllow** (*SmartAllowGuard*) is a context-aware, non-intrusive Windows desktop permission guard. It sits lightly on screen as an **always-on-top Floating HUD** (plus system tray icon) and only clicks or prompts for approval when every deterministic safety guardrail passes:
 
 1. **Process Allowlist**: Owning `.exe` must be in `allowed_processes` (e.g., `devenv.exe`, `Code.exe`, `Cursor.exe`, `WindowsTerminal.exe`).
 2. **Strict Folder Scope & Anti-Traversal**: Referenced file paths in the dialog (or verified active process working directory when enabled) must resolve strictly inside `allowed_folders`. Relative paths, `..` traversal segments, paths outside `allowed_folders`, and ambiguous dialogs are **blocked by default**.
@@ -18,7 +19,7 @@
 ### Option 1: Install to Desktop & Start Menu (`install.bat`)
 1. Install **Python 3.11+** from [python.org](https://www.python.org/downloads/) (check **Add Python to PATH**).
 2. Extract the project folder (or clone from GitHub) and double-click **`install.bat`**.
-3. It installs SmartAllowGuard into `%LOCALAPPDATA%\SmartAllowGuard`, sets up `.venv`, creates a **SmartAllowGuard** shortcut on your Desktop & Start Menu, and launches the floating HUD immediately.
+3. It installs SafeAllow into `%LOCALAPPDATA%\SafeAllow`, sets up `.venv`, creates a **SafeAllow** shortcut on your Desktop & Start Menu, and launches the floating HUD immediately.
 4. Click **Settings** right on the floating HUD at any time to configure folders, apps, screen region, and mouse safety rules.
 
 ### Option 2: Run Portable Directly (`run.bat`)
@@ -26,15 +27,15 @@
 
 ### Option 3: Build a Standalone `.exe` (`build_exe.bat`)
 1. Double-click **`build_exe.bat`**.
-2. It runs all unit tests, then compiles **`dist\SmartAllowGuard.exe`** via `SmartAllowGuard.spec`.
-3. (Optional) Open `installer\SmartAllowGuard.iss` in [Inno Setup](https://jrsoftware.org/isinfo.php) to generate a single `SmartAllowGuard-Setup.exe` Windows installer wizard.
+2. It runs all unit tests, then compiles **`dist\SafeAllow.exe`** via `SafeAllow.spec`.
+3. (Optional) Open `installer\SafeAllow.iss` in [Inno Setup](https://jrsoftware.org/isinfo.php) to generate a single `SafeAllow-Setup.exe` Windows installer wizard.
 
 ---
 
 ## Repository Structure
 
 ```text
-SmartAllowGuard/
+SafeAllow/
 ├── smartallowguard/
 │   ├── __init__.py
 │   ├── __main__.py          # Entry point with Per-Monitor V2 DPI awareness
@@ -48,14 +49,14 @@ SmartAllowGuard/
 │   ├── __init__.py
 │   └── test_policy_engine.py
 ├── installer/
-│   └── SmartAllowGuard.iss  # Optional Inno Setup Windows installer script
-├── SmartAllowGuard.spec     # PyInstaller single-file .exe spec
+│   └── SafeAllow.iss        # Optional Inno Setup Windows installer script
+├── SafeAllow.spec           # PyInstaller single-file .exe spec
 ├── pyproject.toml
 ├── config.example.json
 ├── requirements.txt
 ├── install.bat              # Install to PC + create Desktop shortcut & launch
 ├── uninstall.bat            # Cleanly remove installed shortcuts & files
 ├── run.bat                  # Portable direct launcher
-├── build_exe.bat            # Run tests & build dist\SmartAllowGuard.exe
+├── build_exe.bat            # Run tests & build dist\SafeAllow.exe
 └── README.md
 ```

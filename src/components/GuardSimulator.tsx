@@ -202,7 +202,7 @@ export const GuardSimulator: React.FC<GuardSimulatorProps> = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'smartallowguard_decision_log.csv';
+    link.download = 'safeallow_decision_log.csv';
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -561,9 +561,14 @@ export const GuardSimulator: React.FC<GuardSimulatorProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <ShieldMark2D accentColor={hudAccent} />
-                    <span className="text-[11px] font-bold text-slate-900 truncate">
-                      SmartAllowGuard
-                    </span>
+                    <div className="leading-none min-w-0">
+                      <div className="text-[11px] font-bold text-slate-900 truncate">
+                        SafeAllow
+                      </div>
+                      <div className="text-[9px] text-slate-500 truncate mt-0.5">
+                        SmartAllowGuard
+                      </div>
+                    </div>
                     <span
                       className="text-[10px] font-mono font-bold shrink-0"
                       style={{ color: hudAccent }}
@@ -608,7 +613,7 @@ export const GuardSimulator: React.FC<GuardSimulatorProps> = ({
               <div className="flex items-center gap-4">
                 <span className="text-blue-600 font-semibold">Start</span>
                 <span className="text-slate-900 font-medium">{processName || 'Code.exe'}</span>
-                <span>SmartAllowGuard</span>
+                <span>SafeAllow</span>
               </div>
               <span className="font-semibold text-slate-700">{config.dry_run ? 'DRY-RUN' : 'LIVE'}</span>
             </div>
@@ -931,7 +936,7 @@ export const GuardSimulator: React.FC<GuardSimulatorProps> = ({
           <div className="py-10 text-center">
             <p className="text-sm font-medium text-slate-800">No decision events match this view</p>
             <p className="text-xs text-slate-500 mt-1 mb-4">
-              Inspect a dialog preset above to verify how SmartAllowGuard logs ALLOWED or BLOCKED decisions.
+              Inspect a dialog preset above to verify how SafeAllow logs ALLOWED or BLOCKED decisions.
             </p>
             <button
               type="button"

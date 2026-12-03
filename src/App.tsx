@@ -244,9 +244,14 @@ export function App() {
         <div>
           <div className="px-5 py-4 border-b border-slate-200 flex items-center gap-2.5">
             <SidebarShield2D accent={shieldAccent} />
-            <span className="text-base font-bold tracking-tight text-slate-900 whitespace-nowrap">
-              SmartAllowGuard
-            </span>
+            <div className="min-w-0 leading-tight">
+              <div className="text-base font-bold tracking-tight text-slate-900 whitespace-nowrap">
+                SafeAllow
+              </div>
+              <div className="text-[10px] font-medium text-slate-500 whitespace-nowrap">
+                SmartAllowGuard
+              </div>
+            </div>
           </div>
 
           <nav className="p-3 space-y-1">
@@ -379,7 +384,10 @@ export function App() {
       <div className="flex-1 flex flex-col min-w-0">
         <header className="bg-white border-b border-slate-200 px-6 py-3.5 flex items-center justify-between gap-8">
           <div className="flex items-center gap-2 text-sm min-w-0">
-            <span className="text-slate-500 whitespace-nowrap">SmartAllowGuard</span>
+            <span className="text-slate-700 font-medium whitespace-nowrap">SafeAllow</span>
+            <span className="text-slate-400 text-xs whitespace-nowrap hidden sm:inline">
+              (SmartAllowGuard)
+            </span>
             <span className="text-slate-300" aria-hidden="true">/</span>
             <h1 className="font-semibold text-slate-900 truncate">{TAB_LABELS[activeTab]}</h1>
           </div>

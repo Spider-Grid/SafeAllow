@@ -3,9 +3,9 @@ requires = ["setuptools>=68.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "smartallowguard"
+name = "safeallow"
 version = "1.1.0"
-description = "Context-aware, non-intrusive Windows desktop permission guard with floating HUD and strict safety rules."
+description = "SafeAllow (SmartAllowGuard) — Context-aware, non-intrusive Windows desktop permission guard."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -17,4 +17,5 @@ dependencies = [
 ]
 
 [project.gui-scripts]
+safeallow = "smartallowguard.__main__:main"
 smartallowguard = "smartallowguard.__main__:main"

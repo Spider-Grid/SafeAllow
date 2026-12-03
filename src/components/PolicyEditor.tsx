@@ -140,7 +140,7 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
           <div className="divide-y divide-slate-200 border border-slate-200 bg-slate-50 rounded-md mt-3">
             {config.allowed_folders.length === 0 ? (
               <p className="px-3 py-3 text-xs text-amber-700">
-                No allowed folders configured — SmartAllowGuard will block every prompt until at least one folder is added.
+                No allowed folders configured — SafeAllow will block every prompt until at least one folder is added.
               </p>
             ) : (
               config.allowed_folders.map((folder) => (

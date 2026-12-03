@@ -14,7 +14,7 @@ from typing import Callable, Optional
 
 import customtkinter as ctk
 
-from . import __app_name__, __version__
+from . import __app_name__, __sub_name__, __version__
 from .click_executor import GlobalHotkeyListener, SafeClickExecutor
 from .config_manager import ConfigManager, normalize_allowed_folder
 from .models import (
@@ -125,7 +125,7 @@ def _draw_2d_shield_badge(canvas: tk.Canvas, size: int = 24, accent: str = "#256
 
 
 class ClickHighlightOverlay(tk.Toplevel):
-    """Click-through 2D reticle indicator shown briefly where SmartAllowGuard aims."""
+    """Click-through 2D reticle indicator shown briefly where SafeAllow aims."""
 
     def __init__(self, master: tk.Misc, rect: Rect, color: str = "#38bdf8") -> None:
         super().__init__(master)
@@ -276,7 +276,7 @@ class FloatingHudWindow(ctk.CTkToplevel):
             pass
 
         sw = self.winfo_screenwidth()
-        w, h = 480, 90
+        w, h = 490, 96
         x = max(16, sw - w - 24)
         y = 20
         self.geometry(f"{w}x{h}+{x}+{y}")
@@ -300,14 +300,26 @@ class FloatingHudWindow(ctk.CTkToplevel):
         self.shield_canvas.pack(side=tk.LEFT, padx=(0, 8))
         _draw_2d_shield_badge(self.shield_canvas, size=22, accent="#d97706")
 
+        hud_title_col = ctk.CTkFrame(top_row, fg_color="transparent")
+        hud_title_col.pack(side=tk.LEFT)
+
         self.drag_lbl = ctk.CTkLabel(
-            top_row,
-            text="SmartAllowGuard",
-            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
+            hud_title_col,
+            text="SafeAllow",
+            font=ctk.CTkFont(family="Segoe UI", size=13, weight="bold"),
             text_color="#0f172a",
             cursor="fleur",
         )
-        self.drag_lbl.pack(side=tk.LEFT)
+        self.drag_lbl.pack(anchor="w")
+
+        self.sub_drag_lbl = ctk.CTkLabel(
+            hud_title_col,
+            text="SmartAllowGuard",
+            font=ctk.CTkFont(family="Segoe UI", size=9),
+            text_color="#64748b",
+            cursor="fleur",
+        )
+        self.sub_drag_lbl.pack(anchor="w")
 
         self.status_lbl = ctk.CTkLabel(
             top_row,
@@ -380,7 +392,9 @@ class FloatingHudWindow(ctk.CTkToplevel):
             outer,
             top_row,
             self.shield_canvas,
+            hud_title_col,
             self.drag_lbl,
+            self.sub_drag_lbl,
             self.status_lbl,
             footer_bar,
             self.last_event_lbl,
@@ -430,7 +444,7 @@ class FloatingHudWindow(ctk.CTkToplevel):
 class SmartAllowGuardApp:
     def __init__(self, root: ctk.CTk, config_path: str | Path = "config.json") -> None:
         self.root = root
-        self.root.title(f"{__app_name__} v{__version__} — Precision Desktop Permission Guard")
+        self.root.title(f"{__app_name__} v{__version__} · {__sub_name__} — Precision Desktop Permission Guard")
         self.root.geometry("1260x820")
         self.root.minsize(1040, 700)
 
@@ -490,12 +504,20 @@ class SmartAllowGuardApp:
         self.sidebar_shield.pack(side=tk.LEFT, padx=(0, 10))
         _draw_2d_shield_badge(self.sidebar_shield, size=28, accent="#2563eb")
 
+        brand_text_col = ctk.CTkFrame(brand_row, fg_color="transparent")
+        brand_text_col.pack(side=tk.LEFT)
         ctk.CTkLabel(
-            brand_row,
-            text="SmartAllowGuard",
-            font=ctk.CTkFont(family="Segoe UI", size=17, weight="bold"),
+            brand_text_col,
+            text="SafeAllow",
+            font=ctk.CTkFont(family="Segoe UI", size=18, weight="bold"),
             text_color="#0f172a",
-        ).pack(side=tk.LEFT)
+        ).pack(anchor="w")
+        ctk.CTkLabel(
+            brand_text_col,
+            text="SmartAllowGuard",
+            font=ctk.CTkFont(family="Segoe UI", size=10),
+            text_color="#64748b",
+        ).pack(anchor="w")
 
         self.status_var = tk.StringVar(value="PAUSED · DRY-RUN")
         self.status_label = ctk.CTkLabel(
@@ -1474,7 +1496,7 @@ class SmartAllowGuardApp:
             "Click YES to allow this single click, or NO to block."
         )
         approved = messagebox.askyesno(
-            "SmartAllowGuard — Approve Click?", summary, parent=self.root
+            "SafeAllow — Approve Click?", summary, parent=self.root
         )
         self.pending_prompt_open = False
 
@@ -1566,7 +1588,7 @@ class SmartAllowGuardApp:
         path = filedialog.asksaveasfilename(
             defaultextension=".csv",
             filetypes=[("CSV files", "*.csv")],
-            initialfile="smartallowguard_log.csv",
+            initialfile="safeallow_log.csv",
             parent=self.root,
         )
         if not path:
@@ -1675,7 +1697,7 @@ class SmartAllowGuardApp:
                 pystray.MenuItem("Emergency Stop", lambda: self.root.after(0, self.emergency_stop)),
                 pystray.MenuItem("Exit", lambda: self.root.after(0, self.quit_app)),
             )
-            self._tray_icon = pystray.Icon("SmartAllowGuard", img, "SmartAllowGuard", menu)
+            self._tray_icon = pystray.Icon("SafeAllow", img, "SafeAllow — SmartAllowGuard", menu)
             threading.Thread(target=self._tray_icon.run, daemon=True).start()
         except Exception:
             self._tray_icon = None
