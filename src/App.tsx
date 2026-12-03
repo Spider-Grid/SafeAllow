@@ -373,6 +373,7 @@ export function App() {
           {activeTab === 'simulator' && (
             <GuardSimulator
               config={config}
+              onChangeConfig={setConfig}
               guardActive={guardActive}
               emergencyStopped={emergencyStopped}
               userMouseOnScreen2={userMouseOnScreen2}

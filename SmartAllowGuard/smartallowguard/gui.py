@@ -7,6 +7,7 @@ import queue
 import sys
 import threading
 import tkinter as tk
+from ctypes import wintypes
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from typing import Callable, Optional
@@ -63,20 +64,80 @@ def _make_click_through(hwnd: int) -> None:
         pass
 
 
+def _enumerate_monitors(fallback_w: int, fallback_h: int) -> list[Rect]:
+    """Return physical bounding rectangles for all connected monitors."""
+    if not IS_WINDOWS:
+        return [Rect(0, 0, fallback_w, fallback_h)]
+
+    monitors: list[Rect] = []
+    MONITORENUMPROC = ctypes.WINFUNCTYPE(
+        wintypes.BOOL,
+        wintypes.HMONITOR,
+        wintypes.HDC,
+        ctypes.POINTER(wintypes.RECT),
+        wintypes.LPARAM,
+    )
+
+    def _cb(_hmon, _hdc, lprect, _lparam) -> bool:
+        r = lprect.contents
+        monitors.append(Rect(int(r.left), int(r.top), int(r.right), int(r.bottom)))
+        return True
+
+    try:
+        ctypes.windll.user32.EnumDisplayMonitors(None, None, MONITORENUMPROC(_cb), 0)
+    except Exception:
+        pass
+    return monitors or [Rect(0, 0, fallback_w, fallback_h)]
+
+
+def _draw_2d_shield_badge(canvas: tk.Canvas, size: int = 24, accent: str = "#38bdf8") -> None:
+    """Draw a crisp 2D layered vector shield mark directly on a Canvas."""
+    canvas.delete("all")
+    s = size
+    cx = s / 2.0
+    outer = [
+        cx, s * 0.08,
+        s * 0.88, s * 0.22,
+        s * 0.82, s * 0.64,
+        cx, s * 0.92,
+        s * 0.18, s * 0.64,
+        s * 0.12, s * 0.22,
+    ]
+    inner = [
+        cx, s * 0.17,
+        s * 0.78, s * 0.28,
+        s * 0.73, s * 0.60,
+        cx, s * 0.82,
+        s * 0.27, s * 0.60,
+        s * 0.22, s * 0.28,
+    ]
+    canvas.create_polygon(outer, fill="#1e293b", outline=accent, width=1.6, smooth=False)
+    canvas.create_polygon(inner, fill="#0f172a", outline="#334155", width=1.0, smooth=False)
+    canvas.create_line(
+        s * 0.35, s * 0.51,
+        s * 0.47, s * 0.63,
+        s * 0.68, s * 0.38,
+        fill=accent,
+        width=2.2,
+        capstyle=tk.ROUND,
+        joinstyle=tk.ROUND,
+    )
+
+
 class ClickHighlightOverlay(tk.Toplevel):
-    """Click-through visual target indicator shown briefly where SmartAllowGuard aims."""
+    """Click-through 2D reticle indicator shown briefly where SmartAllowGuard aims."""
 
     def __init__(self, master: tk.Misc, rect: Rect, color: str = "#38bdf8") -> None:
         super().__init__(master)
-        pad = 6
+        pad = 8
         x = rect.left - pad
         y = rect.top - pad
-        w = max(24, rect.width + pad * 2)
-        h = max(24, rect.height + pad * 2)
+        w = max(28, rect.width + pad * 2)
+        h = max(28, rect.height + pad * 2)
 
         self.overrideredirect(True)
         self.attributes("-topmost", True)
-        self.attributes("-alpha", 0.72)
+        self.attributes("-alpha", 0.82)
         self.geometry(f"{w}x{h}+{x}+{y}")
         self.configure(bg="#010101")
         try:
@@ -86,11 +147,20 @@ class ClickHighlightOverlay(tk.Toplevel):
 
         canvas = tk.Canvas(self, width=w, height=h, bg="#010101", highlightthickness=0)
         canvas.pack(fill=tk.BOTH, expand=True)
-        canvas.create_rectangle(2, 2, w - 2, h - 2, outline=color, width=3)
+        canvas.create_rectangle(2, 2, w - 2, h - 2, outline=color, width=2)
+        corner = 8
+        for cx0, cy0, dx, dy in (
+            (2, 2, 1, 1),
+            (w - 2, 2, -1, 1),
+            (2, h - 2, 1, -1),
+            (w - 2, h - 2, -1, -1),
+        ):
+            canvas.create_line(cx0, cy0, cx0 + dx * corner, cy0, fill="#ffffff", width=2)
+            canvas.create_line(cx0, cy0, cx0, cy0 + dy * corner, fill="#ffffff", width=2)
 
         self.update_idletasks()
         _make_click_through(self.winfo_id())
-        self.after(480, self.destroy)
+        self.after(520, self.destroy)
 
 
 class ScreenRegionPicker(tk.Toplevel):
@@ -102,6 +172,7 @@ class ScreenRegionPicker(tk.Toplevel):
         self.start_x = 0
         self.start_y = 0
         self.rect_id: Optional[int] = None
+        self.label_id: Optional[int] = None
 
         if IS_WINDOWS:
             user32 = ctypes.windll.user32
@@ -116,16 +187,16 @@ class ScreenRegionPicker(tk.Toplevel):
 
         self.overrideredirect(True)
         self.attributes("-topmost", True)
-        self.attributes("-alpha", 0.30)
+        self.attributes("-alpha", 0.34)
         self.geometry(f"{self.vw}x{self.vh}+{self.vx}+{self.vy}")
-        self.configure(bg="#0f172a", cursor="crosshair")
+        self.configure(bg="#0b1120", cursor="crosshair")
 
-        self.canvas = tk.Canvas(self, bg="#0f172a", highlightthickness=0)
+        self.canvas = tk.Canvas(self, bg="#0b1120", highlightthickness=0)
         self.canvas.pack(fill=tk.BOTH, expand=True)
         self.canvas.create_text(
             self.winfo_screenwidth() // 2,
             54,
-            text="Drag anywhere (multi-monitor supported) to set allowed_screen_region  |  ESC to cancel",
+            text="Drag across any monitor to define allowed_screen_region  |  ESC to cancel",
             fill="#f8fafc",
             font=("Segoe UI", 14, "bold"),
         )
@@ -141,8 +212,13 @@ class ScreenRegionPicker(tk.Toplevel):
         self.start_y = event.y_root
         if self.rect_id is not None:
             self.canvas.delete(self.rect_id)
+        if self.label_id is not None:
+            self.canvas.delete(self.label_id)
         self.rect_id = self.canvas.create_rectangle(
             event.x, event.y, event.x, event.y, outline="#38bdf8", width=3, fill="#0284c7"
+        )
+        self.label_id = self.canvas.create_text(
+            event.x + 8, event.y - 14, text="", fill="#e0f2fe", font=("Consolas", 11, "bold"), anchor="w"
         )
 
     def _on_drag(self, event: tk.Event) -> None:
@@ -154,6 +230,15 @@ class ScreenRegionPicker(tk.Toplevel):
                 event.x_root - self.vx,
                 event.y_root - self.vy,
             )
+            w = abs(event.x_root - self.start_x)
+            h = abs(event.y_root - self.start_y)
+            if self.label_id is not None:
+                self.canvas.coords(
+                    self.label_id,
+                    min(self.start_x, event.x_root) - self.vx + 6,
+                    min(self.start_y, event.y_root) - self.vy - 14,
+                )
+                self.canvas.itemconfigure(self.label_id, text=f"{w} x {h} px")
 
     def _on_release(self, event: tk.Event) -> None:
         x1 = min(self.start_x, event.x_root)
@@ -167,7 +252,7 @@ class ScreenRegionPicker(tk.Toplevel):
 
 
 class FloatingHudWindow(ctk.CTkToplevel):
-    """Always-on-top compact floating control bar on screen over any application."""
+    """Always-on-top compact 2D floating HUD bar over any application."""
 
     def __init__(
         self,
@@ -191,23 +276,29 @@ class FloatingHudWindow(ctk.CTkToplevel):
             pass
 
         sw = self.winfo_screenwidth()
-        w, h = 440, 82
+        w, h = 480, 90
         x = max(16, sw - w - 24)
         y = 20
         self.geometry(f"{w}x{h}+{x}+{y}")
-        self.configure(fg_color="#0f172a")
+        self.configure(fg_color="#0b1120")
 
-        container = ctk.CTkFrame(
+        outer = ctk.CTkFrame(
             self,
-            fg_color="#0f172a",
+            fg_color="#0b1120",
             border_width=1,
             border_color="#334155",
             corner_radius=12,
         )
-        container.pack(fill=tk.BOTH, expand=True, padx=2, pady=2)
+        outer.pack(fill=tk.BOTH, expand=True, padx=1, pady=1)
 
-        top_row = ctk.CTkFrame(container, fg_color="transparent")
-        top_row.pack(fill=tk.X, padx=12, pady=(8, 2))
+        top_row = ctk.CTkFrame(outer, fg_color="transparent")
+        top_row.pack(fill=tk.X, padx=12, pady=(10, 4))
+
+        self.shield_canvas = tk.Canvas(
+            top_row, width=22, height=22, bg="#0b1120", highlightthickness=0
+        )
+        self.shield_canvas.pack(side=tk.LEFT, padx=(0, 8))
+        _draw_2d_shield_badge(self.shield_canvas, size=22, accent="#fbbf24")
 
         self.drag_lbl = ctk.CTkLabel(
             top_row,
@@ -233,9 +324,11 @@ class FloatingHudWindow(ctk.CTkToplevel):
             btn_row,
             text="Start",
             width=64,
-            height=26,
+            height=28,
             corner_radius=6,
             fg_color="#1e293b",
+            border_width=1,
+            border_color="#334155",
             hover_color="#334155",
             font=ctk.CTkFont(size=11, weight="bold"),
             command=self._on_toggle_guard,
@@ -246,7 +339,7 @@ class FloatingHudWindow(ctk.CTkToplevel):
             btn_row,
             text="Stop",
             width=54,
-            height=26,
+            height=28,
             corner_radius=6,
             fg_color="#dc2626",
             hover_color="#b91c1c",
@@ -258,8 +351,8 @@ class FloatingHudWindow(ctk.CTkToplevel):
         self.btn_settings = ctk.CTkButton(
             btn_row,
             text="Settings",
-            width=72,
-            height=26,
+            width=74,
+            height=28,
             corner_radius=6,
             fg_color="#0284c7",
             hover_color="#0369a1",
@@ -268,16 +361,27 @@ class FloatingHudWindow(ctk.CTkToplevel):
         )
         self.btn_settings.pack(side=tk.LEFT)
 
+        footer_bar = ctk.CTkFrame(outer, fg_color="#111827", corner_radius=6)
+        footer_bar.pack(fill=tk.X, padx=12, pady=(2, 8))
+
         self.last_event_lbl = ctk.CTkLabel(
-            container,
-            text="Ready · Non-intrusive mouse protection active",
-            font=ctk.CTkFont(family="Segoe UI", size=11),
+            footer_bar,
+            text="Ready · Click Settings anytime · Non-intrusive mouse guard",
+            font=ctk.CTkFont(family="Consolas", size=10),
             text_color="#94a3b8",
             anchor="w",
         )
-        self.last_event_lbl.pack(fill=tk.X, padx=12, pady=(2, 8))
+        self.last_event_lbl.pack(fill=tk.X, padx=8, pady=3)
 
-        for widget in (container, top_row, self.drag_lbl, self.status_lbl, self.last_event_lbl):
+        for widget in (
+            outer,
+            top_row,
+            self.shield_canvas,
+            self.drag_lbl,
+            self.status_lbl,
+            footer_bar,
+            self.last_event_lbl,
+        ):
             widget.bind("<ButtonPress-1>", self._start_drag)
             widget.bind("<B1-Motion>", self._on_drag)
 
@@ -305,24 +409,27 @@ class FloatingHudWindow(ctk.CTkToplevel):
         if emergency_stopped:
             self.status_lbl.configure(text=f"STOPPED · {mode}", text_color="#f87171")
             self.btn_toggle.configure(text="Resume")
+            _draw_2d_shield_badge(self.shield_canvas, size=22, accent="#f87171")
         elif is_running:
             self.status_lbl.configure(text=f"ACTIVE · {mode}", text_color="#4ade80")
             self.btn_toggle.configure(text="Pause")
+            _draw_2d_shield_badge(self.shield_canvas, size=22, accent="#4ade80")
         else:
             self.status_lbl.configure(text=f"PAUSED · {mode}", text_color="#fbbf24")
             self.btn_toggle.configure(text="Start")
+            _draw_2d_shield_badge(self.shield_canvas, size=22, accent="#fbbf24")
 
     def set_last_event(self, text: str) -> None:
-        trimmed = text if len(text) <= 62 else text[:59] + "..."
+        trimmed = text if len(text) <= 66 else text[:63] + "..."
         self.last_event_lbl.configure(text=trimmed)
 
 
 class SmartAllowGuardApp:
     def __init__(self, root: ctk.CTk, config_path: str | Path = "config.json") -> None:
         self.root = root
-        self.root.title(f"{__app_name__} v{__version__} — Context-Aware Permission Guard")
-        self.root.geometry("1220x790")
-        self.root.minsize(1020, 680)
+        self.root.title(f"{__app_name__} v{__version__} — Precision Desktop Permission Guard")
+        self.root.geometry("1260x820")
+        self.root.minsize(1040, 700)
 
         self.config_manager = ConfigManager(config_path)
         self.config: GuardConfig = self.config_manager.load()
@@ -337,6 +444,7 @@ class SmartAllowGuardApp:
         self._stop_worker = threading.Event()
         self._ui_queue: queue.Queue[tuple] = queue.Queue()
         self.log_entries: list[ActivityLogEntry] = []
+        self._tree_id_to_entry: dict[str, ActivityLogEntry] = {}
         self._tray_icon = None
 
         self.hotkey_listener = GlobalHotkeyListener(on_trigger=self._on_global_hotkey)
@@ -358,22 +466,31 @@ class SmartAllowGuardApp:
         self._worker_thread = threading.Thread(target=self._monitor_loop, daemon=True)
         self._worker_thread.start()
         self.root.after(100, self._drain_ui_queue)
+        self.root.after(400, self._refresh_2d_minimap)
 
     def _build_ui(self) -> None:
         self.root.grid_columnconfigure(1, weight=1)
         self.root.grid_rowconfigure(0, weight=1)
 
-        # Left Sidebar
-        sidebar = ctk.CTkFrame(self.root, width=250, corner_radius=0, fg_color="#0f172a")
+        # Left Sidebar — Precision Carbon Console
+        sidebar = ctk.CTkFrame(self.root, width=262, corner_radius=0, fg_color="#0b1120")
         sidebar.grid(row=0, column=0, sticky="nsew")
         sidebar.grid_propagate(False)
 
+        brand_row = ctk.CTkFrame(sidebar, fg_color="transparent")
+        brand_row.pack(fill=tk.X, padx=18, pady=(20, 4))
+        self.sidebar_shield = tk.Canvas(
+            brand_row, width=28, height=28, bg="#0b1120", highlightthickness=0
+        )
+        self.sidebar_shield.pack(side=tk.LEFT, padx=(0, 10))
+        _draw_2d_shield_badge(self.sidebar_shield, size=28, accent="#fbbf24")
+
         ctk.CTkLabel(
-            sidebar,
+            brand_row,
             text="SmartAllowGuard",
-            font=ctk.CTkFont(family="Segoe UI", size=18, weight="bold"),
+            font=ctk.CTkFont(family="Segoe UI", size=17, weight="bold"),
             text_color="#f8fafc",
-        ).pack(anchor="w", padx=20, pady=(20, 4))
+        ).pack(side=tk.LEFT)
 
         self.status_var = tk.StringVar(value="PAUSED · DRY-RUN")
         self.status_label = ctk.CTkLabel(
@@ -382,36 +499,36 @@ class SmartAllowGuardApp:
             font=ctk.CTkFont(family="Consolas", size=11, weight="bold"),
             text_color="#fbbf24",
         )
-        self.status_label.pack(anchor="w", padx=20, pady=(0, 18))
+        self.status_label.pack(anchor="w", padx=20, pady=(2, 16))
 
         self.nav_buttons: dict[str, ctk.CTkButton] = {}
         for key, label in [
-            ("log", "Live Activity Log"),
+            ("log", "Live Activity & Inspector"),
             ("folders", "Allowed Folders"),
             ("rules", "Apps & Blocked Rules"),
-            ("mouse", "Screen Region & Mouse"),
+            ("mouse", "2D Region & Mouse Safety"),
         ]:
             btn = ctk.CTkButton(
                 sidebar,
                 text=label,
                 anchor="w",
-                height=36,
+                height=38,
                 corner_radius=8,
                 fg_color="transparent",
                 hover_color="#1e293b",
                 text_color="#cbd5e1",
-                font=ctk.CTkFont(size=13),
+                font=ctk.CTkFont(size=13, weight="bold"),
                 command=lambda k=key: self._switch_page(k),
             )
             btn.pack(fill=tk.X, padx=14, pady=3)
             self.nav_buttons[key] = btn
 
-        ctk.CTkFrame(sidebar, height=1, fg_color="#1e293b").pack(fill=tk.X, padx=16, pady=16)
+        ctk.CTkFrame(sidebar, height=1, fg_color="#1e293b").pack(fill=tk.X, padx=16, pady=14)
 
         self.btn_toggle = ctk.CTkButton(
             sidebar,
             text="Start Guard",
-            height=38,
+            height=40,
             corner_radius=8,
             fg_color="#0284c7",
             hover_color="#0369a1",
@@ -438,6 +555,8 @@ class SmartAllowGuardApp:
             height=34,
             corner_radius=8,
             fg_color="#1e293b",
+            border_width=1,
+            border_color="#334155",
             hover_color="#334155",
             command=self.open_simulator_dialog,
         ).pack(fill=tk.X, padx=16, pady=(0, 8))
@@ -448,6 +567,8 @@ class SmartAllowGuardApp:
             height=34,
             corner_radius=8,
             fg_color="#1e293b",
+            border_width=1,
+            border_color="#334155",
             hover_color="#334155",
             command=self.save_config_from_ui,
         ).pack(fill=tk.X, padx=16, pady=(0, 14))
@@ -510,7 +631,7 @@ class SmartAllowGuardApp:
         ).pack(side=tk.BOTTOM, fill=tk.X, padx=16, pady=16)
 
         # Right Content Area
-        self.content_area = ctk.CTkFrame(self.root, corner_radius=0, fg_color="#f8fafc")
+        self.content_area = ctk.CTkFrame(self.root, corner_radius=0, fg_color="#f1f5f9")
         self.content_area.grid(row=0, column=1, sticky="nsew")
         self.content_area.grid_rowconfigure(0, weight=1)
         self.content_area.grid_columnconfigure(0, weight=1)
@@ -525,7 +646,7 @@ class SmartAllowGuardApp:
     def _switch_page(self, page_key: str) -> None:
         for key, frame in self.pages.items():
             if key == page_key:
-                frame.grid(row=0, column=0, sticky="nsew", padx=20, pady=20)
+                frame.grid(row=0, column=0, sticky="nsew", padx=22, pady=22)
             else:
                 frame.grid_forget()
         for key, btn in self.nav_buttons.items():
@@ -540,18 +661,28 @@ class SmartAllowGuardApp:
 
         header = ctk.CTkFrame(page, fg_color="transparent")
         header.pack(fill=tk.X, pady=(0, 12))
+
+        title_col = ctk.CTkFrame(header, fg_color="transparent")
+        title_col.pack(side=tk.LEFT)
         ctk.CTkLabel(
-            header,
-            text="Live Decision Log",
+            title_col,
+            text="Live Activity & 5-Stage Rule Inspector",
             font=ctk.CTkFont(size=20, weight="bold"),
             text_color="#0f172a",
-        ).pack(side=tk.LEFT)
+        ).pack(anchor="w")
+        self.stats_lbl = ctk.CTkLabel(
+            title_col,
+            text="0 inspected  ·  0 allowed  ·  0 blocked",
+            font=ctk.CTkFont(family="Consolas", size=11),
+            text_color="#64748b",
+        )
+        self.stats_lbl.pack(anchor="w")
 
         ctk.CTkButton(
             header,
             text="Export CSV",
-            width=100,
-            height=32,
+            width=104,
+            height=34,
             fg_color="#0f172a",
             hover_color="#1e293b",
             command=self.export_log_csv,
@@ -560,17 +691,19 @@ class SmartAllowGuardApp:
             header,
             text="Clear",
             width=80,
-            height=32,
-            fg_color="#e2e8f0",
+            height=34,
+            fg_color="#ffffff",
+            border_width=1,
+            border_color="#cbd5e1",
             text_color="#0f172a",
-            hover_color="#cbd5e1",
+            hover_color="#e2e8f0",
             command=self.clear_log,
         ).pack(side=tk.RIGHT)
 
         table_card = ctk.CTkFrame(
-            page, fg_color="#ffffff", border_width=1, border_color="#e2e8f0", corner_radius=10
+            page, fg_color="#ffffff", border_width=1, border_color="#cbd5e1", corner_radius=10
         )
-        table_card.pack(fill=tk.BOTH, expand=True)
+        table_card.pack(fill=tk.BOTH, expand=True, pady=(0, 12))
 
         style = ttk.Style()
         try:
@@ -582,12 +715,12 @@ class SmartAllowGuardApp:
             background="#ffffff",
             foreground="#0f172a",
             fieldbackground="#ffffff",
-            rowheight=30,
+            rowheight=32,
             font=("Segoe UI", 10),
         )
         style.configure(
             "Guard.Treeview.Heading",
-            background="#f1f5f9",
+            background="#f8fafc",
             foreground="#334155",
             font=("Segoe UI", 10, "bold"),
         )
@@ -612,11 +745,35 @@ class SmartAllowGuardApp:
         self.log_tree.tag_configure("DRY_RUN_MATCH", foreground="#0369a1")
         self.log_tree.tag_configure("ASK_USER", foreground="#b45309")
         self.log_tree.tag_configure("BLOCKED", foreground="#b91c1c")
+        self.log_tree.bind("<<TreeviewSelect>>", self._on_select_log_row)
 
         scroll_y = ttk.Scrollbar(table_card, orient=tk.VERTICAL, command=self.log_tree.yview)
         self.log_tree.configure(yscrollcommand=scroll_y.set)
         self.log_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=8, pady=8)
         scroll_y.pack(side=tk.RIGHT, fill=tk.Y, pady=8, padx=(0, 6))
+
+        # Bottom 5-Stage Rule Breakdown Card
+        inspector_card = ctk.CTkFrame(
+            page, fg_color="#ffffff", border_width=1, border_color="#cbd5e1", corner_radius=10
+        )
+        inspector_card.pack(fill=tk.X)
+        ctk.CTkLabel(
+            inspector_card,
+            text="Selected Event — Deterministic Check Breakdown",
+            font=ctk.CTkFont(size=12, weight="bold"),
+            text_color="#0f172a",
+        ).pack(anchor="w", padx=14, pady=(10, 4))
+        self.inspector_box = ctk.CTkTextbox(
+            inspector_card,
+            height=115,
+            font=ctk.CTkFont(family="Consolas", size=11),
+            fg_color="#0f172a",
+            text_color="#e2e8f0",
+            corner_radius=6,
+        )
+        self.inspector_box.pack(fill=tk.X, padx=14, pady=(0, 12))
+        self.inspector_box.insert("1.0", "Select any log entry or run Simulate Prompt to inspect all 5 checks.")
+        self.inspector_box.configure(state="disabled")
 
     def _build_folders_page(self) -> None:
         page = ctk.CTkFrame(self.content_area, fg_color="transparent")
@@ -636,7 +793,7 @@ class SmartAllowGuardApp:
         ).pack(anchor="w", pady=(2, 12))
 
         card = ctk.CTkFrame(
-            page, fg_color="#ffffff", border_width=1, border_color="#e2e8f0", corner_radius=10
+            page, fg_color="#ffffff", border_width=1, border_color="#cbd5e1", corner_radius=10
         )
         card.pack(fill=tk.BOTH, expand=True)
 
@@ -703,7 +860,7 @@ class SmartAllowGuardApp:
         ).pack(anchor="w", pady=(0, 12))
 
         card = ctk.CTkFrame(
-            page, fg_color="#ffffff", border_width=1, border_color="#e2e8f0", corner_radius=10
+            page, fg_color="#ffffff", border_width=1, border_color="#cbd5e1", corner_radius=10
         )
         card.pack(fill=tk.BOTH, expand=True)
 
@@ -736,30 +893,43 @@ class SmartAllowGuardApp:
 
         ctk.CTkLabel(
             page,
-            text="Screen Region, Multi-Monitor Mouse Safety & Rate Limits",
+            text="2D Multi-Monitor Screen Region & Mouse Safety",
             font=ctk.CTkFont(size=20, weight="bold"),
             text_color="#0f172a",
         ).pack(anchor="w", pady=(0, 12))
 
         card = ctk.CTkFrame(
-            page, fg_color="#ffffff", border_width=1, border_color="#e2e8f0", corner_radius=10
+            page, fg_color="#ffffff", border_width=1, border_color="#cbd5e1", corner_radius=10
         )
         card.pack(fill=tk.BOTH, expand=True)
 
         inner = ctk.CTkFrame(card, fg_color="transparent")
-        inner.pack(fill=tk.BOTH, expand=True, padx=20, pady=20)
+        inner.pack(fill=tk.BOTH, expand=True, padx=20, pady=16)
 
-        # Region section
+        # Live 2D Multi-Monitor Map Canvas
+        ctk.CTkLabel(
+            inner,
+            text="Live 2D Monitor Topology & Allowed Region Map",
+            font=ctk.CTkFont(size=13, weight="bold"),
+            text_color="#0f172a",
+        ).pack(anchor="w", pady=(0, 6))
+
+        self.minimap_canvas = tk.Canvas(
+            inner, height=150, bg="#0b1120", highlightthickness=1, highlightbackground="#334155"
+        )
+        self.minimap_canvas.pack(fill=tk.X, pady=(0, 12))
+
         self.region_enabled_var = tk.BooleanVar(value=True)
         ctk.CTkCheckBox(
             inner,
             text="Enforce strict Allowed Screen Region (never click outside bounding box)",
             variable=self.region_enabled_var,
             text_color="#0f172a",
-        ).pack(anchor="w", pady=(0, 10))
+            command=self._refresh_2d_minimap,
+        ).pack(anchor="w", pady=(0, 8))
 
         reg_row = ctk.CTkFrame(inner, fg_color="transparent")
-        reg_row.pack(fill=tk.X, pady=(0, 14))
+        reg_row.pack(fill=tk.X, pady=(0, 12))
         self.reg_x_var = tk.StringVar()
         self.reg_y_var = tk.StringVar()
         self.reg_w_var = tk.StringVar()
@@ -776,20 +946,19 @@ class SmartAllowGuardApp:
 
         ctk.CTkButton(
             reg_row,
-            text="Pick Screen Region...",
+            text="Pick Screen Region Across Monitors...",
             height=32,
             command=self._launch_region_picker,
         ).pack(side=tk.LEFT)
 
-        ctk.CTkFrame(inner, height=1, fg_color="#e2e8f0").pack(fill=tk.X, pady=12)
+        ctk.CTkFrame(inner, height=1, fg_color="#e2e8f0").pack(fill=tk.X, pady=10)
 
-        # Non-intrusive mouse safety section
         ctk.CTkLabel(
             inner,
             text="Non-Intrusive Multi-Screen Mouse Protection",
-            font=ctk.CTkFont(size=14, weight="bold"),
+            font=ctk.CTkFont(size=13, weight="bold"),
             text_color="#0f172a",
-        ).pack(anchor="w", pady=(0, 8))
+        ).pack(anchor="w", pady=(0, 6))
 
         self.click_strategy_var = tk.StringVar(value=self.config.click_strategy.value)
         ctk.CTkRadioButton(
@@ -798,14 +967,14 @@ class SmartAllowGuardApp:
             value=ClickStrategy.UIA_NO_MOUSE_FIRST.value,
             variable=self.click_strategy_var,
             text_color="#0f172a",
-        ).pack(anchor="w", pady=3)
+        ).pack(anchor="w", pady=2)
         ctk.CTkRadioButton(
             inner,
             text="Human Mouse Glide When Idle (moves cursor smoothly when idle and restores cursor after click)",
             value=ClickStrategy.HUMAN_MOUSE_WHEN_IDLE.value,
             variable=self.click_strategy_var,
             text_color="#0f172a",
-        ).pack(anchor="w", pady=3)
+        ).pack(anchor="w", pady=2)
 
         self.respect_mouse_var = tk.BooleanVar(value=self.config.respect_active_mouse)
         ctk.CTkCheckBox(
@@ -813,7 +982,7 @@ class SmartAllowGuardApp:
             text="Defer pointer clicks if user is actively moving mouse or working on another connected monitor",
             variable=self.respect_mouse_var,
             text_color="#0f172a",
-        ).pack(anchor="w", pady=(8, 4))
+        ).pack(anchor="w", pady=(6, 3))
 
         self.restore_cursor_var = tk.BooleanVar(value=self.config.restore_cursor_after_click)
         ctk.CTkCheckBox(
@@ -821,11 +990,10 @@ class SmartAllowGuardApp:
             text="Restore original cursor position & prior window immediately after pointer click",
             variable=self.restore_cursor_var,
             text_color="#0f172a",
-        ).pack(anchor="w", pady=4)
+        ).pack(anchor="w", pady=3)
 
-        ctk.CTkFrame(inner, height=1, fg_color="#e2e8f0").pack(fill=tk.X, pady=12)
+        ctk.CTkFrame(inner, height=1, fg_color="#e2e8f0").pack(fill=tk.X, pady=10)
 
-        # Limits
         rl_row = ctk.CTkFrame(inner, fg_color="transparent")
         rl_row.pack(fill=tk.X)
         self.cooldown_var = tk.StringVar()
@@ -843,6 +1011,73 @@ class SmartAllowGuardApp:
             blk.pack(side=tk.LEFT, padx=(0, 18))
             ctk.CTkLabel(blk, text=lbl, text_color="#334155").pack(anchor="w")
             ctk.CTkEntry(blk, textvariable=var, width=100).pack(anchor="w", pady=(2, 0))
+
+    def _refresh_2d_minimap(self) -> None:
+        if not hasattr(self, "minimap_canvas") or not self.minimap_canvas.winfo_exists():
+            return
+        c = self.minimap_canvas
+        cw = max(320, c.winfo_width())
+        ch = max(120, c.winfo_height())
+        c.delete("all")
+
+        # Grid background
+        for gx in range(0, cw, 24):
+            c.create_line(gx, 0, gx, ch, fill="#1e293b")
+        for gy in range(0, ch, 24):
+            c.create_line(0, gy, cw, gy, fill="#1e293b")
+
+        monitors = _enumerate_monitors(
+            self.root.winfo_screenwidth(), self.root.winfo_screenheight()
+        )
+        min_x = min(m.left for m in monitors)
+        min_y = min(m.top for m in monitors)
+        max_x = max(m.right for m in monitors)
+        max_y = max(m.bottom for m in monitors)
+        span_w = max(1, max_x - min_x)
+        span_h = max(1, max_y - min_y)
+
+        pad = 14
+        scale = min((cw - pad * 2) / span_w, (ch - pad * 2) / span_h)
+        off_x = (cw - span_w * scale) / 2.0
+        off_y = (ch - span_h * scale) / 2.0
+
+        def map_pt(px: int, py: int) -> tuple[float, float]:
+            return off_x + (px - min_x) * scale, off_y + (py - min_y) * scale
+
+        for idx, m in enumerate(monitors, start=1):
+            x1, y1 = map_pt(m.left, m.top)
+            x2, y2 = map_pt(m.right, m.bottom)
+            c.create_rectangle(x1, y1, x2, y2, fill="#111827", outline="#475569", width=1.5)
+            c.create_text(
+                x1 + 6, y1 + 8, text=f"Screen {idx}", fill="#94a3b8", font=("Consolas", 9), anchor="nw"
+            )
+
+        try:
+            rx = int(self.reg_x_var.get())
+            ry = int(self.reg_y_var.get())
+            rw = int(self.reg_w_var.get())
+            rh = int(self.reg_h_var.get())
+            if self.region_enabled_var.get():
+                x1, y1 = map_pt(rx, ry)
+                x2, y2 = map_pt(rx + rw, ry + rh)
+                c.create_rectangle(
+                    x1, y1, x2, y2, fill="#065f46", stipple="gray25", outline="#34d399", width=2, dash=(4, 3)
+                )
+                c.create_text(
+                    x1 + 5, y1 + 4, text="allowed_screen_region", fill="#6ee7b7", font=("Consolas", 8), anchor="nw"
+                )
+        except ValueError:
+            pass
+
+        # Live mouse cursor position dot
+        if IS_WINDOWS:
+            pt = wintypes.POINT()
+            if ctypes.windll.user32.GetCursorPos(ctypes.byref(pt)):
+                mx, my = map_pt(int(pt.x), int(pt.y))
+                c.create_oval(mx - 4, my - 4, mx + 4, my + 4, fill="#38bdf8", outline="#ffffff")
+
+        if self.root.winfo_exists():
+            self.root.after(600, self._refresh_2d_minimap)
 
     def _load_config_into_ui(self) -> None:
         self.folders_listbox.delete(0, tk.END)
@@ -1037,14 +1272,17 @@ class SmartAllowGuardApp:
             self.status_var.set(f"STOPPED · {dry_suffix}")
             self.status_label.configure(text_color="#f87171")
             self.btn_toggle.configure(text="Resume Guard")
+            _draw_2d_shield_badge(self.sidebar_shield, size=28, accent="#f87171")
         elif self.is_running:
             self.status_var.set(f"ACTIVE · {dry_suffix}")
             self.status_label.configure(text_color="#4ade80")
             self.btn_toggle.configure(text="Pause Guard")
+            _draw_2d_shield_badge(self.sidebar_shield, size=28, accent="#4ade80")
         else:
             self.status_var.set(f"PAUSED · {dry_suffix}")
             self.status_label.configure(text_color="#fbbf24")
             self.btn_toggle.configure(text="Start Guard")
+            _draw_2d_shield_badge(self.sidebar_shield, size=28, accent="#fbbf24")
         if hasattr(self, "hud") and self.hud.winfo_exists():
             self.hud.update_state(self.is_running, self.emergency_stopped, self.config.dry_run)
 
@@ -1106,7 +1344,6 @@ class SmartAllowGuardApp:
                 final_reason = click_msg
             else:
                 if click_msg.startswith("Deferred:"):
-                    # Allow clean retry as soon as the user stops moving their mouse.
                     self._last_seen_fingerprint = ""
                 final_outcome = DecisionOutcome.BLOCKED
                 final_reason = click_msg
@@ -1174,9 +1411,28 @@ class SmartAllowGuardApp:
             )
         )
 
+    def _on_select_log_row(self, _event: object) -> None:
+        sel = self.log_tree.selection()
+        if not sel:
+            return
+        entry = self._tree_id_to_entry.get(sel[0])
+        if entry is None:
+            return
+        self._render_inspector(entry)
+
+    def _render_inspector(self, entry: ActivityLogEntry) -> None:
+        self.inspector_box.configure(state="normal")
+        self.inspector_box.delete("1.0", tk.END)
+        lines = [f"[{entry.timestamp}] {entry.outcome.value} · {entry.process_name} · {entry.reason}"]
+        for chk in entry.checks:
+            mark = "PASS" if chk.passed else "FAIL"
+            lines.append(f"  [{mark}] {chk.rule_name}: {chk.detail}")
+        self.inspector_box.insert("1.0", "\n".join(lines))
+        self.inspector_box.configure(state="disabled")
+
     def _append_log(self, entry: ActivityLogEntry) -> None:
         self.log_entries.insert(0, entry)
-        self.log_tree.insert(
+        iid = self.log_tree.insert(
             "",
             0,
             values=(
@@ -1188,13 +1444,24 @@ class SmartAllowGuardApp:
             ),
             tags=(entry.outcome.value,),
         )
+        self._tree_id_to_entry[iid] = entry
+        self.log_tree.selection_set(iid)
+        self._render_inspector(entry)
+
+        allowed_cnt = sum(1 for e in self.log_entries if e.outcome == DecisionOutcome.ALLOWED)
+        blocked_cnt = sum(1 for e in self.log_entries if e.outcome == DecisionOutcome.BLOCKED)
+        self.stats_lbl.configure(
+            text=f"{len(self.log_entries)} inspected  ·  {allowed_cnt} allowed  ·  {blocked_cnt} blocked"
+        )
         if hasattr(self, "hud") and self.hud.winfo_exists():
             self.hud.set_last_event(f"{entry.outcome.value} · {entry.process_name} · {entry.reason}")
 
     def clear_log(self) -> None:
         self.log_entries.clear()
+        self._tree_id_to_entry.clear()
         for item in self.log_tree.get_children():
             self.log_tree.delete(item)
+        self.stats_lbl.configure(text="0 inspected  ·  0 allowed  ·  0 blocked")
 
     def export_log_csv(self) -> None:
         if not self.log_entries:
@@ -1301,7 +1568,7 @@ class SmartAllowGuardApp:
         if pystray is None or Image is None or ImageDraw is None:
             return
         try:
-            img = Image.new("RGBA", (64, 64), (15, 23, 42, 255))
+            img = Image.new("RGBA", (64, 64), (11, 17, 32, 255))
             draw = ImageDraw.Draw(img)
             draw.polygon([(32, 8), (54, 18), (50, 42), (32, 56), (14, 42), (10, 18)], fill=(2, 132, 199, 255))
             draw.line([(23, 33), (30, 40), (43, 24)], fill=(255, 255, 255, 255), width=5)
@@ -1318,7 +1585,6 @@ class SmartAllowGuardApp:
             self._tray_icon = None
 
     def _on_window_close_button(self) -> None:
-        # Minimize to floating HUD / system tray when closed so the floating guard stays active on screen.
         if self.config.show_floating_hud or self._tray_icon is not None:
             self.root.withdraw()
         else:
