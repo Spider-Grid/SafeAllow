@@ -2,6 +2,7 @@ import unittest
 
 from smartallowguard.config_manager import normalize_allowed_folder
 from smartallowguard.models import (
+    ClickStrategy,
     DecisionOutcome,
     DetectedButton,
     DialogContext,
@@ -17,6 +18,7 @@ from smartallowguard.policy_engine import DeterministicPolicyEngine, RateLimiter
 def make_config(
     safe_mode: SafeMode = SafeMode.AUTO_ALLOW_MATCHING,
     dry_run: bool = False,
+    allow_process_cwd_scope: bool = True,
 ) -> GuardConfig:
     return GuardConfig(
         allowed_folders=[r"C:\Projects\MyApp"],
@@ -39,6 +41,9 @@ def make_config(
         ],
         safe_mode=safe_mode,
         dry_run=dry_run,
+        allow_process_cwd_scope=allow_process_cwd_scope,
+        click_strategy=ClickStrategy.UIA_NO_MOUSE_FIRST,
+        respect_active_mouse=True,
         rate_limit=RateLimitConfig(
             min_cooldown_seconds=3.0,
             max_clicks_per_minute=3,
@@ -53,6 +58,7 @@ def make_dialog(
     button_text: str = "Allow",
     btn_rect: Rect = Rect(450, 420, 540, 456),
     fingerprint: str = "fp_1",
+    process_cwd: str = "",
 ) -> DialogContext:
     return DialogContext(
         hwnd=1001,
@@ -64,6 +70,7 @@ def make_dialog(
         dialog_bounds=Rect(200, 200, 800, 600),
         candidate_buttons=(DetectedButton(text=button_text, rect=btn_rect),),
         fingerprint=fingerprint,
+        process_cwd=process_cwd,
     )
 
 
@@ -73,6 +80,26 @@ class PolicyEngineTests(unittest.TestCase):
         decision = engine.evaluate(make_dialog(), make_config(), now=100.0)
         self.assertEqual(decision.outcome, DecisionOutcome.ALLOWED)
         self.assertEqual(decision.matched_folder, r"C:\Projects\MyApp")
+
+    def test_allows_verified_process_cwd_when_dialog_omits_path(self) -> None:
+        engine = DeterministicPolicyEngine()
+        dlg = make_dialog(
+            prompt_text="Allow terminal task to continue?",
+            process_cwd=r"C:\Projects\MyApp\backend",
+        )
+        decision = engine.evaluate(dlg, make_config(allow_process_cwd_scope=True), now=100.0)
+        self.assertEqual(decision.outcome, DecisionOutcome.ALLOWED)
+        self.assertEqual(decision.matched_folder, r"C:\Projects\MyApp")
+
+    def test_blocks_when_process_cwd_is_outside_allowed_folders(self) -> None:
+        engine = DeterministicPolicyEngine()
+        dlg = make_dialog(
+            prompt_text="Allow terminal task to continue?",
+            process_cwd=r"D:\OtherClient\repo",
+        )
+        decision = engine.evaluate(dlg, make_config(allow_process_cwd_scope=True), now=100.0)
+        self.assertEqual(decision.outcome, DecisionOutcome.BLOCKED)
+        self.assertIn("outside allowed_folders", decision.reason)
 
     def test_dry_run_never_returns_live_allowed(self) -> None:
         engine = DeterministicPolicyEngine()
@@ -128,7 +155,6 @@ class PolicyEngineTests(unittest.TestCase):
     def test_blocks_button_outside_allowed_screen_region(self) -> None:
         engine = DeterministicPolicyEngine()
         dlg = make_dialog(btn_rect=Rect(1400, 420, 1490, 456))
-        # Dialog bounds expanded so it only fails allowed_screen_region
         dlg = DialogContext(
             hwnd=dlg.hwnd,
             process_name=dlg.process_name,
@@ -153,12 +179,10 @@ class PolicyEngineTests(unittest.TestCase):
         self.assertEqual(d1.outcome, DecisionOutcome.ALLOWED)
         limiter.record_click("fp_a", now=100.0)
 
-        # Immediate duplicate dialog should be blocked by min_cooldown & same_dialog_cooldown
         d2 = engine.evaluate(make_dialog(fingerprint="fp_a"), cfg, now=101.0)
         self.assertEqual(d2.outcome, DecisionOutcome.BLOCKED)
         self.assertIn("Rate limit", d2.reason)
 
-        # Different dialog after 4s passes, up to max_clicks_per_minute=3
         d3 = engine.evaluate(make_dialog(fingerprint="fp_b"), cfg, now=104.0)
         self.assertEqual(d3.outcome, DecisionOutcome.ALLOWED)
         limiter.record_click("fp_b", now=104.0)

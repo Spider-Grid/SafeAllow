@@ -1,59 +1,132 @@
 from __future__ import annotations
 
 import csv
+import ctypes
 import datetime as dt
 import queue
+import sys
 import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
-from typing import Optional
+from typing import Callable, Optional
+
+import customtkinter as ctk
 
 from . import __app_name__, __version__
 from .click_executor import GlobalHotkeyListener, SafeClickExecutor
 from .config_manager import ConfigManager, normalize_allowed_folder
 from .models import (
     ActivityLogEntry,
+    ClickStrategy,
     DecisionOutcome,
     DetectedButton,
     DialogContext,
     GuardConfig,
+    RateLimitConfig,
     Rect,
     SafeMode,
     ScreenRegion,
 )
-from .policy_engine import DeterministicPolicyEngine, compute_dialog_fingerprint
-from .window_detector import WindowsDialogDetector
+from .policy_engine import DeterministicPolicyEngine
+from .window_detector import WindowsDialogDetector, compute_dialog_fingerprint
+
+try:
+    import pystray  # type: ignore
+    from PIL import Image, ImageDraw  # type: ignore
+except ImportError:
+    pystray = None
+    Image = None
+    ImageDraw = None
+
+IS_WINDOWS = sys.platform == "win32"
+
+
+def _make_click_through(hwnd: int) -> None:
+    """Make an overlay window click-through and non-focus-stealing on Windows."""
+    if not IS_WINDOWS or not hwnd:
+        return
+    try:
+        GWL_EXSTYLE = -20
+        WS_EX_LAYERED = 0x00080000
+        WS_EX_TRANSPARENT = 0x00000020
+        WS_EX_NOACTIVATE = 0x08000000
+        WS_EX_TOOLWINDOW = 0x00000080
+        user32 = ctypes.windll.user32
+        style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+        user32.SetWindowLongW(
+            hwnd,
+            GWL_EXSTYLE,
+            style | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+        )
+    except Exception:
+        pass
+
+
+class ClickHighlightOverlay(tk.Toplevel):
+    """Click-through visual target indicator shown briefly where SmartAllowGuard aims."""
+
+    def __init__(self, master: tk.Misc, rect: Rect, color: str = "#38bdf8") -> None:
+        super().__init__(master)
+        pad = 6
+        x = rect.left - pad
+        y = rect.top - pad
+        w = max(24, rect.width + pad * 2)
+        h = max(24, rect.height + pad * 2)
+
+        self.overrideredirect(True)
+        self.attributes("-topmost", True)
+        self.attributes("-alpha", 0.72)
+        self.geometry(f"{w}x{h}+{x}+{y}")
+        self.configure(bg="#010101")
+        try:
+            self.attributes("-transparentcolor", "#010101")
+        except tk.TclError:
+            pass
+
+        canvas = tk.Canvas(self, width=w, height=h, bg="#010101", highlightthickness=0)
+        canvas.pack(fill=tk.BOTH, expand=True)
+        canvas.create_rectangle(2, 2, w - 2, h - 2, outline=color, width=3)
+
+        self.update_idletasks()
+        _make_click_through(self.winfo_id())
+        self.after(480, self.destroy)
 
 
 class ScreenRegionPicker(tk.Toplevel):
-    """Fullscreen translucent overlay to visually drag-select allowed_screen_region."""
+    """Multi-monitor virtual desktop drag-selector for allowed_screen_region."""
 
-    def __init__(
-        self,
-        master: tk.Misc,
-        on_selected: callable,
-    ) -> None:
+    def __init__(self, master: tk.Misc, on_selected: Callable[[int, int, int, int], None]) -> None:
         super().__init__(master)
         self.on_selected = on_selected
         self.start_x = 0
         self.start_y = 0
         self.rect_id: Optional[int] = None
 
-        self.attributes("-fullscreen", True)
+        if IS_WINDOWS:
+            user32 = ctypes.windll.user32
+            self.vx = int(user32.GetSystemMetrics(76))
+            self.vy = int(user32.GetSystemMetrics(77))
+            self.vw = max(800, int(user32.GetSystemMetrics(78)))
+            self.vh = max(600, int(user32.GetSystemMetrics(79)))
+        else:
+            self.vx, self.vy = 0, 0
+            self.vw = self.winfo_screenwidth()
+            self.vh = self.winfo_screenheight()
+
+        self.overrideredirect(True)
         self.attributes("-topmost", True)
-        self.attributes("-alpha", 0.28)
+        self.attributes("-alpha", 0.30)
+        self.geometry(f"{self.vw}x{self.vh}+{self.vx}+{self.vy}")
         self.configure(bg="#0f172a", cursor="crosshair")
 
         self.canvas = tk.Canvas(self, bg="#0f172a", highlightthickness=0)
         self.canvas.pack(fill=tk.BOTH, expand=True)
-
-        sw = self.winfo_screenwidth()
         self.canvas.create_text(
-            sw // 2,
-            48,
-            text="Drag to select allowed_screen_region  |  Press ESC to cancel",
-            fill="#ffffff",
+            self.winfo_screenwidth() // 2,
+            54,
+            text="Drag anywhere (multi-monitor supported) to set allowed_screen_region  |  ESC to cancel",
+            fill="#f8fafc",
             font=("Segoe UI", 14, "bold"),
         )
 
@@ -61,6 +134,7 @@ class ScreenRegionPicker(tk.Toplevel):
         self.canvas.bind("<B1-Motion>", self._on_drag)
         self.canvas.bind("<ButtonRelease-1>", self._on_release)
         self.bind("<Escape>", lambda _e: self.destroy())
+        self.focus_force()
 
     def _on_press(self, event: tk.Event) -> None:
         self.start_x = event.x_root
@@ -75,10 +149,10 @@ class ScreenRegionPicker(tk.Toplevel):
         if self.rect_id is not None:
             self.canvas.coords(
                 self.rect_id,
-                self.start_x,
-                self.start_y,
-                event.x_root,
-                event.y_root,
+                self.start_x - self.vx,
+                self.start_y - self.vy,
+                event.x_root - self.vx,
+                event.y_root - self.vy,
             )
 
     def _on_release(self, event: tk.Event) -> None:
@@ -86,18 +160,169 @@ class ScreenRegionPicker(tk.Toplevel):
         y1 = min(self.start_y, event.y_root)
         x2 = max(self.start_x, event.x_root)
         y2 = max(self.start_y, event.y_root)
-        width = max(50, x2 - x1)
-        height = max(50, y2 - y1)
+        width = max(80, x2 - x1)
+        height = max(80, y2 - y1)
         self.destroy()
         self.on_selected(x1, y1, width, height)
 
 
+class FloatingHudWindow(ctk.CTkToplevel):
+    """Always-on-top compact floating control bar on screen over any application."""
+
+    def __init__(
+        self,
+        master: ctk.CTk,
+        on_toggle_guard: Callable[[], None],
+        on_emergency_stop: Callable[[], None],
+        on_open_settings: Callable[[], None],
+    ) -> None:
+        super().__init__(master)
+        self._on_toggle_guard = on_toggle_guard
+        self._on_emergency_stop = on_emergency_stop
+        self._on_open_settings = on_open_settings
+        self._drag_offset_x = 0
+        self._drag_offset_y = 0
+
+        self.overrideredirect(True)
+        self.attributes("-topmost", True)
+        try:
+            self.attributes("-alpha", 0.96)
+        except tk.TclError:
+            pass
+
+        sw = self.winfo_screenwidth()
+        w, h = 440, 82
+        x = max(16, sw - w - 24)
+        y = 20
+        self.geometry(f"{w}x{h}+{x}+{y}")
+        self.configure(fg_color="#0f172a")
+
+        container = ctk.CTkFrame(
+            self,
+            fg_color="#0f172a",
+            border_width=1,
+            border_color="#334155",
+            corner_radius=12,
+        )
+        container.pack(fill=tk.BOTH, expand=True, padx=2, pady=2)
+
+        top_row = ctk.CTkFrame(container, fg_color="transparent")
+        top_row.pack(fill=tk.X, padx=12, pady=(8, 2))
+
+        self.drag_lbl = ctk.CTkLabel(
+            top_row,
+            text="SmartAllowGuard",
+            font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
+            text_color="#f8fafc",
+            cursor="fleur",
+        )
+        self.drag_lbl.pack(side=tk.LEFT)
+
+        self.status_lbl = ctk.CTkLabel(
+            top_row,
+            text="PAUSED · DRY-RUN",
+            font=ctk.CTkFont(family="Consolas", size=11, weight="bold"),
+            text_color="#fbbf24",
+        )
+        self.status_lbl.pack(side=tk.LEFT, padx=(10, 0))
+
+        btn_row = ctk.CTkFrame(top_row, fg_color="transparent")
+        btn_row.pack(side=tk.RIGHT)
+
+        self.btn_toggle = ctk.CTkButton(
+            btn_row,
+            text="Start",
+            width=64,
+            height=26,
+            corner_radius=6,
+            fg_color="#1e293b",
+            hover_color="#334155",
+            font=ctk.CTkFont(size=11, weight="bold"),
+            command=self._on_toggle_guard,
+        )
+        self.btn_toggle.pack(side=tk.LEFT, padx=(0, 4))
+
+        self.btn_stop = ctk.CTkButton(
+            btn_row,
+            text="Stop",
+            width=54,
+            height=26,
+            corner_radius=6,
+            fg_color="#dc2626",
+            hover_color="#b91c1c",
+            font=ctk.CTkFont(size=11, weight="bold"),
+            command=self._on_emergency_stop,
+        )
+        self.btn_stop.pack(side=tk.LEFT, padx=(0, 4))
+
+        self.btn_settings = ctk.CTkButton(
+            btn_row,
+            text="Settings",
+            width=72,
+            height=26,
+            corner_radius=6,
+            fg_color="#0284c7",
+            hover_color="#0369a1",
+            font=ctk.CTkFont(size=11, weight="bold"),
+            command=self._on_open_settings,
+        )
+        self.btn_settings.pack(side=tk.LEFT)
+
+        self.last_event_lbl = ctk.CTkLabel(
+            container,
+            text="Ready · Non-intrusive mouse protection active",
+            font=ctk.CTkFont(family="Segoe UI", size=11),
+            text_color="#94a3b8",
+            anchor="w",
+        )
+        self.last_event_lbl.pack(fill=tk.X, padx=12, pady=(2, 8))
+
+        for widget in (container, top_row, self.drag_lbl, self.status_lbl, self.last_event_lbl):
+            widget.bind("<ButtonPress-1>", self._start_drag)
+            widget.bind("<B1-Motion>", self._on_drag)
+
+        self._keep_on_top()
+
+    def _start_drag(self, event: tk.Event) -> None:
+        self._drag_offset_x = event.x_root - self.winfo_x()
+        self._drag_offset_y = event.y_root - self.winfo_y()
+
+    def _on_drag(self, event: tk.Event) -> None:
+        nx = event.x_root - self._drag_offset_x
+        ny = event.y_root - self._drag_offset_y
+        self.geometry(f"+{nx}+{ny}")
+
+    def _keep_on_top(self) -> None:
+        if self.winfo_exists():
+            try:
+                self.attributes("-topmost", True)
+            except tk.TclError:
+                pass
+            self.after(2000, self._keep_on_top)
+
+    def update_state(self, is_running: bool, emergency_stopped: bool, dry_run: bool) -> None:
+        mode = "DRY-RUN" if dry_run else "LIVE"
+        if emergency_stopped:
+            self.status_lbl.configure(text=f"STOPPED · {mode}", text_color="#f87171")
+            self.btn_toggle.configure(text="Resume")
+        elif is_running:
+            self.status_lbl.configure(text=f"ACTIVE · {mode}", text_color="#4ade80")
+            self.btn_toggle.configure(text="Pause")
+        else:
+            self.status_lbl.configure(text=f"PAUSED · {mode}", text_color="#fbbf24")
+            self.btn_toggle.configure(text="Start")
+
+    def set_last_event(self, text: str) -> None:
+        trimmed = text if len(text) <= 62 else text[:59] + "..."
+        self.last_event_lbl.configure(text=trimmed)
+
+
 class SmartAllowGuardApp:
-    def __init__(self, root: tk.Tk, config_path: str | Path = "config.json") -> None:
+    def __init__(self, root: ctk.CTk, config_path: str | Path = "config.json") -> None:
         self.root = root
         self.root.title(f"{__app_name__} v{__version__} — Context-Aware Permission Guard")
-        self.root.geometry("1160x760")
-        self.root.minsize(980, 660)
+        self.root.geometry("1220x790")
+        self.root.minsize(1020, 680)
 
         self.config_manager = ConfigManager(config_path)
         self.config: GuardConfig = self.config_manager.load()
@@ -112,275 +337,512 @@ class SmartAllowGuardApp:
         self._stop_worker = threading.Event()
         self._ui_queue: queue.Queue[tuple] = queue.Queue()
         self.log_entries: list[ActivityLogEntry] = []
+        self._tray_icon = None
 
         self.hotkey_listener = GlobalHotkeyListener(on_trigger=self._on_global_hotkey)
         self.hotkey_listener.start()
 
         self._build_ui()
+        self.hud = FloatingHudWindow(
+            self.root,
+            on_toggle_guard=self.toggle_guard,
+            on_emergency_stop=self.emergency_stop,
+            on_open_settings=self.show_settings_window,
+        )
         self._load_config_into_ui()
+        self._start_tray_icon()
 
         self.root.bind("<Escape>", lambda _e: self.emergency_stop())
-        self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+        self.root.protocol("WM_DELETE_WINDOW", self._on_window_close_button)
 
         self._worker_thread = threading.Thread(target=self._monitor_loop, daemon=True)
         self._worker_thread.start()
         self.root.after(100, self._drain_ui_queue)
 
     def _build_ui(self) -> None:
+        self.root.grid_columnconfigure(1, weight=1)
+        self.root.grid_rowconfigure(0, weight=1)
+
+        # Left Sidebar
+        sidebar = ctk.CTkFrame(self.root, width=250, corner_radius=0, fg_color="#0f172a")
+        sidebar.grid(row=0, column=0, sticky="nsew")
+        sidebar.grid_propagate(False)
+
+        ctk.CTkLabel(
+            sidebar,
+            text="SmartAllowGuard",
+            font=ctk.CTkFont(family="Segoe UI", size=18, weight="bold"),
+            text_color="#f8fafc",
+        ).pack(anchor="w", padx=20, pady=(20, 4))
+
+        self.status_var = tk.StringVar(value="PAUSED · DRY-RUN")
+        self.status_label = ctk.CTkLabel(
+            sidebar,
+            textvariable=self.status_var,
+            font=ctk.CTkFont(family="Consolas", size=11, weight="bold"),
+            text_color="#fbbf24",
+        )
+        self.status_label.pack(anchor="w", padx=20, pady=(0, 18))
+
+        self.nav_buttons: dict[str, ctk.CTkButton] = {}
+        for key, label in [
+            ("log", "Live Activity Log"),
+            ("folders", "Allowed Folders"),
+            ("rules", "Apps & Blocked Rules"),
+            ("mouse", "Screen Region & Mouse"),
+        ]:
+            btn = ctk.CTkButton(
+                sidebar,
+                text=label,
+                anchor="w",
+                height=36,
+                corner_radius=8,
+                fg_color="transparent",
+                hover_color="#1e293b",
+                text_color="#cbd5e1",
+                font=ctk.CTkFont(size=13),
+                command=lambda k=key: self._switch_page(k),
+            )
+            btn.pack(fill=tk.X, padx=14, pady=3)
+            self.nav_buttons[key] = btn
+
+        ctk.CTkFrame(sidebar, height=1, fg_color="#1e293b").pack(fill=tk.X, padx=16, pady=16)
+
+        self.btn_toggle = ctk.CTkButton(
+            sidebar,
+            text="Start Guard",
+            height=38,
+            corner_radius=8,
+            fg_color="#0284c7",
+            hover_color="#0369a1",
+            font=ctk.CTkFont(size=13, weight="bold"),
+            command=self.toggle_guard,
+        )
+        self.btn_toggle.pack(fill=tk.X, padx=16, pady=(0, 8))
+
+        self.btn_stop = ctk.CTkButton(
+            sidebar,
+            text="EMERGENCY STOP (Ctrl+Alt+P)",
+            height=38,
+            corner_radius=8,
+            fg_color="#dc2626",
+            hover_color="#b91c1c",
+            font=ctk.CTkFont(size=12, weight="bold"),
+            command=self.emergency_stop,
+        )
+        self.btn_stop.pack(fill=tk.X, padx=16, pady=(0, 8))
+
+        ctk.CTkButton(
+            sidebar,
+            text="Simulate Prompt",
+            height=34,
+            corner_radius=8,
+            fg_color="#1e293b",
+            hover_color="#334155",
+            command=self.open_simulator_dialog,
+        ).pack(fill=tk.X, padx=16, pady=(0, 8))
+
+        ctk.CTkButton(
+            sidebar,
+            text="Save Config",
+            height=34,
+            corner_radius=8,
+            fg_color="#1e293b",
+            hover_color="#334155",
+            command=self.save_config_from_ui,
+        ).pack(fill=tk.X, padx=16, pady=(0, 14))
+
+        self.safe_mode_var = tk.StringVar(value=self.config.safe_mode.value)
+        ctk.CTkLabel(
+            sidebar,
+            text="Safe Mode",
+            font=ctk.CTkFont(size=12, weight="bold"),
+            text_color="#94a3b8",
+        ).pack(anchor="w", padx=18, pady=(4, 4))
+
+        ctk.CTkRadioButton(
+            sidebar,
+            text="Ask Before Clicking",
+            value=SafeMode.ASK_BEFORE_CLICKING.value,
+            variable=self.safe_mode_var,
+            text_color="#e2e8f0",
+            command=self._on_mode_changed,
+        ).pack(anchor="w", padx=18, pady=3)
+
+        ctk.CTkRadioButton(
+            sidebar,
+            text="Auto-Allow Matching",
+            value=SafeMode.AUTO_ALLOW_MATCHING.value,
+            variable=self.safe_mode_var,
+            text_color="#e2e8f0",
+            command=self._on_mode_changed,
+        ).pack(anchor="w", padx=18, pady=3)
+
+        self.dry_run_var = tk.BooleanVar(value=self.config.dry_run)
+        ctk.CTkCheckBox(
+            sidebar,
+            text="Dry-Run (Simulate only)",
+            variable=self.dry_run_var,
+            text_color="#e2e8f0",
+            command=self._on_mode_changed,
+        ).pack(anchor="w", padx=18, pady=(10, 4))
+
+        self.show_hud_var = tk.BooleanVar(value=self.config.show_floating_hud)
+        ctk.CTkCheckBox(
+            sidebar,
+            text="Floating On-Screen HUD",
+            variable=self.show_hud_var,
+            text_color="#e2e8f0",
+            command=self._on_toggle_hud_visibility,
+        ).pack(anchor="w", padx=18, pady=(4, 12))
+
+        ctk.CTkButton(
+            sidebar,
+            text="Quit Completely",
+            height=30,
+            corner_radius=6,
+            fg_color="transparent",
+            border_width=1,
+            border_color="#334155",
+            hover_color="#1e293b",
+            text_color="#94a3b8",
+            command=self.quit_app,
+        ).pack(side=tk.BOTTOM, fill=tk.X, padx=16, pady=16)
+
+        # Right Content Area
+        self.content_area = ctk.CTkFrame(self.root, corner_radius=0, fg_color="#f8fafc")
+        self.content_area.grid(row=0, column=1, sticky="nsew")
+        self.content_area.grid_rowconfigure(0, weight=1)
+        self.content_area.grid_columnconfigure(0, weight=1)
+
+        self.pages: dict[str, ctk.CTkFrame] = {}
+        self._build_log_page()
+        self._build_folders_page()
+        self._build_rules_page()
+        self._build_mouse_page()
+        self._switch_page("log")
+
+    def _switch_page(self, page_key: str) -> None:
+        for key, frame in self.pages.items():
+            if key == page_key:
+                frame.grid(row=0, column=0, sticky="nsew", padx=20, pady=20)
+            else:
+                frame.grid_forget()
+        for key, btn in self.nav_buttons.items():
+            if key == page_key:
+                btn.configure(fg_color="#1e293b", text_color="#ffffff")
+            else:
+                btn.configure(fg_color="transparent", text_color="#cbd5e1")
+
+    def _build_log_page(self) -> None:
+        page = ctk.CTkFrame(self.content_area, fg_color="transparent")
+        self.pages["log"] = page
+
+        header = ctk.CTkFrame(page, fg_color="transparent")
+        header.pack(fill=tk.X, pady=(0, 12))
+        ctk.CTkLabel(
+            header,
+            text="Live Decision Log",
+            font=ctk.CTkFont(size=20, weight="bold"),
+            text_color="#0f172a",
+        ).pack(side=tk.LEFT)
+
+        ctk.CTkButton(
+            header,
+            text="Export CSV",
+            width=100,
+            height=32,
+            fg_color="#0f172a",
+            hover_color="#1e293b",
+            command=self.export_log_csv,
+        ).pack(side=tk.RIGHT, padx=(6, 0))
+        ctk.CTkButton(
+            header,
+            text="Clear",
+            width=80,
+            height=32,
+            fg_color="#e2e8f0",
+            text_color="#0f172a",
+            hover_color="#cbd5e1",
+            command=self.clear_log,
+        ).pack(side=tk.RIGHT)
+
+        table_card = ctk.CTkFrame(
+            page, fg_color="#ffffff", border_width=1, border_color="#e2e8f0", corner_radius=10
+        )
+        table_card.pack(fill=tk.BOTH, expand=True)
+
         style = ttk.Style()
         try:
             style.theme_use("clam")
         except tk.TclError:
             pass
-
-        main = ttk.Frame(self.root, padding=14)
-        main.pack(fill=tk.BOTH, expand=True)
-
-        # Top Control Strip
-        top_bar = ttk.Frame(main)
-        top_bar.pack(fill=tk.X, pady=(0, 12))
-
-        title_frame = ttk.Frame(top_bar)
-        title_frame.pack(side=tk.LEFT)
-        ttk.Label(
-            title_frame,
-            text="SmartAllowGuard",
-            font=("Segoe UI", 16, "bold"),
-        ).pack(anchor=tk.W)
-        self.status_var = tk.StringVar(value="PAUSED · Dry-Run Enabled")
-        self.status_label = ttk.Label(
-            title_frame,
-            textvariable=self.status_var,
+        style.configure(
+            "Guard.Treeview",
+            background="#ffffff",
+            foreground="#0f172a",
+            fieldbackground="#ffffff",
+            rowheight=30,
+            font=("Segoe UI", 10),
+        )
+        style.configure(
+            "Guard.Treeview.Heading",
+            background="#f1f5f9",
+            foreground="#334155",
             font=("Segoe UI", 10, "bold"),
-            foreground="#b45309",
         )
-        self.status_label.pack(anchor=tk.W)
-
-        controls = ttk.Frame(top_bar)
-        controls.pack(side=tk.RIGHT)
-
-        self.btn_toggle = ttk.Button(
-            controls, text="Start Guard", command=self.toggle_guard, width=14
-        )
-        self.btn_toggle.pack(side=tk.LEFT, padx=4)
-
-        self.btn_stop = tk.Button(
-            controls,
-            text="EMERGENCY STOP (Ctrl+Alt+P)",
-            command=self.emergency_stop,
-            bg="#dc2626",
-            fg="#ffffff",
-            activebackground="#b91c1c",
-            activeforeground="#ffffff",
-            font=("Segoe UI", 9, "bold"),
-            padx=12,
-            pady=5,
-            relief=tk.FLAT,
-            cursor="hand2",
-        )
-        self.btn_stop.pack(side=tk.LEFT, padx=4)
-
-        ttk.Button(
-            controls, text="Simulate Prompt", command=self.open_simulator_dialog
-        ).pack(side=tk.LEFT, padx=4)
-
-        ttk.Button(
-            controls, text="Save Config", command=self.save_config_from_ui
-        ).pack(side=tk.LEFT, padx=4)
-
-        # Quick Mode Bar
-        mode_bar = ttk.LabelFrame(main, text="Execution Mode & Safety Guardrails", padding=10)
-        mode_bar.pack(fill=tk.X, pady=(0, 10))
-
-        self.safe_mode_var = tk.StringVar(value=self.config.safe_mode.value)
-        ttk.Label(mode_bar, text="Safe Mode:").pack(side=tk.LEFT, padx=(0, 6))
-        ttk.Radiobutton(
-            mode_bar,
-            text="Ask Before Clicking",
-            value=SafeMode.ASK_BEFORE_CLICKING.value,
-            variable=self.safe_mode_var,
-            command=self._on_mode_changed,
-        ).pack(side=tk.LEFT, padx=(0, 12))
-        ttk.Radiobutton(
-            mode_bar,
-            text="Auto-Allow Matching Rules",
-            value=SafeMode.AUTO_ALLOW_MATCHING.value,
-            variable=self.safe_mode_var,
-            command=self._on_mode_changed,
-        ).pack(side=tk.LEFT, padx=(0, 20))
-
-        self.dry_run_var = tk.BooleanVar(value=self.config.dry_run)
-        ttk.Checkbutton(
-            mode_bar,
-            text="Dry-Run / Simulate (never send real mouse clicks)",
-            variable=self.dry_run_var,
-            command=self._on_mode_changed,
-        ).pack(side=tk.LEFT)
-
-        # Split Panes: Policy Notebook (Left) + Live Decision Log (Right)
-        paned = ttk.PanedWindow(main, orient=tk.HORIZONTAL)
-        paned.pack(fill=tk.BOTH, expand=True)
-
-        left_pane = ttk.Frame(paned, padding=(0, 0, 8, 0))
-        right_pane = ttk.Frame(paned, padding=(8, 0, 0, 0))
-        paned.add(left_pane, weight=2)
-        paned.add(right_pane, weight=3)
-
-        self.notebook = ttk.Notebook(left_pane)
-        self.notebook.pack(fill=tk.BOTH, expand=True)
-
-        self._build_folders_tab()
-        self._build_apps_keywords_tab()
-        self._build_region_limits_tab()
-
-        # Right Pane: Live Decision Log
-        log_header = ttk.Frame(right_pane)
-        log_header.pack(fill=tk.X, pady=(0, 6))
-        ttk.Label(
-            log_header, text="Live Decision Log", font=("Segoe UI", 11, "bold")
-        ).pack(side=tk.LEFT)
-        ttk.Button(log_header, text="Export CSV", command=self.export_log_csv).pack(
-            side=tk.RIGHT, padx=(4, 0)
-        )
-        ttk.Button(log_header, text="Clear", command=self.clear_log).pack(side=tk.RIGHT)
 
         columns = ("time", "outcome", "process", "button", "reason")
         self.log_tree = ttk.Treeview(
-            right_pane, columns=columns, show="headings", selectmode="browse"
+            table_card, columns=columns, show="headings", style="Guard.Treeview"
         )
         self.log_tree.heading("time", text="Time")
         self.log_tree.heading("outcome", text="Decision")
         self.log_tree.heading("process", text="App")
         self.log_tree.heading("button", text="Button")
-        self.log_tree.heading("reason", text="Reason")
+        self.log_tree.heading("reason", text="Evaluation Reason")
 
-        self.log_tree.column("time", width=76, stretch=False)
-        self.log_tree.column("outcome", width=108, stretch=False)
-        self.log_tree.column("process", width=115, stretch=False)
-        self.log_tree.column("button", width=90, stretch=False)
-        self.log_tree.column("reason", width=340, stretch=True)
+        self.log_tree.column("time", width=80, stretch=False)
+        self.log_tree.column("outcome", width=116, stretch=False)
+        self.log_tree.column("process", width=130, stretch=False)
+        self.log_tree.column("button", width=96, stretch=False)
+        self.log_tree.column("reason", width=460, stretch=True)
 
         self.log_tree.tag_configure("ALLOWED", foreground="#15803d")
         self.log_tree.tag_configure("DRY_RUN_MATCH", foreground="#0369a1")
         self.log_tree.tag_configure("ASK_USER", foreground="#b45309")
         self.log_tree.tag_configure("BLOCKED", foreground="#b91c1c")
 
-        scroll_y = ttk.Scrollbar(right_pane, orient=tk.VERTICAL, command=self.log_tree.yview)
+        scroll_y = ttk.Scrollbar(table_card, orient=tk.VERTICAL, command=self.log_tree.yview)
         self.log_tree.configure(yscrollcommand=scroll_y.set)
-        self.log_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        scroll_y.pack(side=tk.RIGHT, fill=tk.Y)
+        self.log_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=8, pady=8)
+        scroll_y.pack(side=tk.RIGHT, fill=tk.Y, pady=8, padx=(0, 6))
 
-    def _build_folders_tab(self) -> None:
-        tab = ttk.Frame(self.notebook, padding=10)
-        self.notebook.add(tab, text="Allowed Folders")
+    def _build_folders_page(self) -> None:
+        page = ctk.CTkFrame(self.content_area, fg_color="transparent")
+        self.pages["folders"] = page
 
-        ttk.Label(
-            tab,
-            text="Only dialogs referencing paths strictly inside these folders can pass:",
-            wraplength=360,
-        ).pack(anchor=tk.W, pady=(0, 6))
+        ctk.CTkLabel(
+            page,
+            text="Allowed Working Folders",
+            font=ctk.CTkFont(size=20, weight="bold"),
+            text_color="#0f172a",
+        ).pack(anchor="w")
+        ctk.CTkLabel(
+            page,
+            text="Prompts outside these normalized folders or containing '..' path traversal are always blocked.",
+            font=ctk.CTkFont(size=12),
+            text_color="#475569",
+        ).pack(anchor="w", pady=(2, 12))
 
-        self.folders_listbox = tk.Listbox(tab, height=10, selectmode=tk.SINGLE)
-        self.folders_listbox.pack(fill=tk.BOTH, expand=True, pady=(0, 8))
+        card = ctk.CTkFrame(
+            page, fg_color="#ffffff", border_width=1, border_color="#e2e8f0", corner_radius=10
+        )
+        card.pack(fill=tk.BOTH, expand=True)
 
-        add_row = ttk.Frame(tab)
-        add_row.pack(fill=tk.X, pady=(0, 6))
+        add_row = ctk.CTkFrame(card, fg_color="transparent")
+        add_row.pack(fill=tk.X, padx=16, pady=(16, 10))
+
         self.folder_entry_var = tk.StringVar()
-        ttk.Entry(add_row, textvariable=self.folder_entry_var).pack(
-            side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6)
+        ctk.CTkEntry(
+            add_row,
+            textvariable=self.folder_entry_var,
+            placeholder_text=r"C:\Projects\MyApp",
+            height=36,
+        ).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 8))
+
+        ctk.CTkButton(
+            add_row, text="Add Folder", width=110, height=36, command=self._add_folder_from_entry
+        ).pack(side=tk.LEFT, padx=(0, 6))
+        ctk.CTkButton(
+            add_row,
+            text="Browse...",
+            width=100,
+            height=36,
+            fg_color="#e2e8f0",
+            text_color="#0f172a",
+            hover_color="#cbd5e1",
+            command=self._browse_folder,
+        ).pack(side=tk.LEFT)
+
+        self.folders_listbox = tk.Listbox(
+            card, font=("Consolas", 11), bd=1, relief=tk.SOLID, highlightthickness=0
         )
-        ttk.Button(add_row, text="Add", command=self._add_folder_from_entry).pack(
-            side=tk.LEFT
+        self.folders_listbox.pack(fill=tk.BOTH, expand=True, padx=16, pady=(0, 10))
+
+        bottom = ctk.CTkFrame(card, fg_color="transparent")
+        bottom.pack(fill=tk.X, padx=16, pady=(0, 16))
+
+        self.allow_cwd_var = tk.BooleanVar(value=self.config.allow_process_cwd_scope)
+        ctk.CTkCheckBox(
+            bottom,
+            text="Allow verified process working directory (CWD) when dialog text omits full path",
+            variable=self.allow_cwd_var,
+            text_color="#0f172a",
+            command=self.save_config_from_ui,
+        ).pack(side=tk.LEFT)
+
+        ctk.CTkButton(
+            bottom,
+            text="Remove Selected",
+            fg_color="#fee2e2",
+            text_color="#b91c1c",
+            hover_color="#fecaca",
+            command=self._remove_selected_folder,
+        ).pack(side=tk.RIGHT)
+
+    def _build_rules_page(self) -> None:
+        page = ctk.CTkFrame(self.content_area, fg_color="transparent")
+        self.pages["rules"] = page
+
+        ctk.CTkLabel(
+            page,
+            text="Allowed Apps, Buttons & Blocked Keywords",
+            font=ctk.CTkFont(size=20, weight="bold"),
+            text_color="#0f172a",
+        ).pack(anchor="w", pady=(0, 12))
+
+        card = ctk.CTkFrame(
+            page, fg_color="#ffffff", border_width=1, border_color="#e2e8f0", corner_radius=10
         )
+        card.pack(fill=tk.BOTH, expand=True)
 
-        btn_row = ttk.Frame(tab)
-        btn_row.pack(fill=tk.X)
-        ttk.Button(btn_row, text="Browse Folder...", command=self._browse_folder).pack(
-            side=tk.LEFT, padx=(0, 6)
+        inner = ctk.CTkFrame(card, fg_color="transparent")
+        inner.pack(fill=tk.BOTH, expand=True, padx=16, pady=16)
+
+        ctk.CTkLabel(
+            inner, text="Allowed Processes (one .exe per line):", text_color="#0f172a"
+        ).pack(anchor="w")
+        self.processes_text = ctk.CTkTextbox(inner, height=95, font=ctk.CTkFont(family="Consolas", size=12))
+        self.processes_text.pack(fill=tk.X, pady=(4, 12))
+
+        ctk.CTkLabel(
+            inner, text="Allowed Button Texts (one per line):", text_color="#0f172a"
+        ).pack(anchor="w")
+        self.buttons_text = ctk.CTkTextbox(inner, height=85, font=ctk.CTkFont(family="Consolas", size=12))
+        self.buttons_text.pack(fill=tk.X, pady=(4, 12))
+
+        ctk.CTkLabel(
+            inner,
+            text="Blocked Keywords (immediately blocks & pauses guard, one per line):",
+            text_color="#0f172a",
+        ).pack(anchor="w")
+        self.keywords_text = ctk.CTkTextbox(inner, height=180, font=ctk.CTkFont(family="Consolas", size=12))
+        self.keywords_text.pack(fill=tk.BOTH, expand=True, pady=(4, 0))
+
+    def _build_mouse_page(self) -> None:
+        page = ctk.CTkFrame(self.content_area, fg_color="transparent")
+        self.pages["mouse"] = page
+
+        ctk.CTkLabel(
+            page,
+            text="Screen Region, Multi-Monitor Mouse Safety & Rate Limits",
+            font=ctk.CTkFont(size=20, weight="bold"),
+            text_color="#0f172a",
+        ).pack(anchor="w", pady=(0, 12))
+
+        card = ctk.CTkFrame(
+            page, fg_color="#ffffff", border_width=1, border_color="#e2e8f0", corner_radius=10
         )
-        ttk.Button(btn_row, text="Remove Selected", command=self._remove_selected_folder).pack(
-            side=tk.LEFT
-        )
+        card.pack(fill=tk.BOTH, expand=True)
 
-    def _build_apps_keywords_tab(self) -> None:
-        tab = ttk.Frame(self.notebook, padding=10)
-        self.notebook.add(tab, text="Apps & Rules")
+        inner = ctk.CTkFrame(card, fg_color="transparent")
+        inner.pack(fill=tk.BOTH, expand=True, padx=20, pady=20)
 
-        ttk.Label(tab, text="Allowed Processes (one .exe per line):").pack(anchor=tk.W)
-        self.processes_text = tk.Text(tab, height=4, font=("Consolas", 9))
-        self.processes_text.pack(fill=tk.X, pady=(2, 8))
-
-        ttk.Label(tab, text="Allowed Button Labels (one per line):").pack(anchor=tk.W)
-        self.buttons_text = tk.Text(tab, height=4, font=("Consolas", 9))
-        self.buttons_text.pack(fill=tk.X, pady=(2, 8))
-
-        ttk.Label(
-            tab, text="Blocked Keywords (triggers immediate BLOCK + pause, one per line):"
-        ).pack(anchor=tk.W)
-        self.keywords_text = tk.Text(tab, height=7, font=("Consolas", 9))
-        self.keywords_text.pack(fill=tk.BOTH, expand=True, pady=(2, 0))
-
-    def _build_region_limits_tab(self) -> None:
-        tab = ttk.Frame(self.notebook, padding=10)
-        self.notebook.add(tab, text="Region & Limits")
-
+        # Region section
         self.region_enabled_var = tk.BooleanVar(value=True)
-        ttk.Checkbutton(
-            tab,
-            text="Restrict clicks strictly inside Allowed Screen Region",
+        ctk.CTkCheckBox(
+            inner,
+            text="Enforce strict Allowed Screen Region (never click outside bounding box)",
             variable=self.region_enabled_var,
-        ).pack(anchor=tk.W, pady=(0, 8))
+            text_color="#0f172a",
+        ).pack(anchor="w", pady=(0, 10))
 
-        grid = ttk.Frame(tab)
-        grid.pack(fill=tk.X, pady=(0, 8))
-
+        reg_row = ctk.CTkFrame(inner, fg_color="transparent")
+        reg_row.pack(fill=tk.X, pady=(0, 14))
         self.reg_x_var = tk.StringVar()
         self.reg_y_var = tk.StringVar()
         self.reg_w_var = tk.StringVar()
         self.reg_h_var = tk.StringVar()
 
-        for idx, (label, var) in enumerate(
-            [
-                ("X:", self.reg_x_var),
-                ("Y:", self.reg_y_var),
-                ("Width:", self.reg_w_var),
-                ("Height:", self.reg_h_var),
-            ]
-        ):
-            r, c = divmod(idx, 2)
-            ttk.Label(grid, text=label).grid(row=r, column=c * 2, sticky=tk.W, padx=(0, 4), pady=3)
-            ttk.Entry(grid, textvariable=var, width=10).grid(
-                row=r, column=c * 2 + 1, sticky=tk.W, padx=(0, 14), pady=3
-            )
+        for label, var in [
+            ("X:", self.reg_x_var),
+            ("Y:", self.reg_y_var),
+            ("Width:", self.reg_w_var),
+            ("Height:", self.reg_h_var),
+        ]:
+            ctk.CTkLabel(reg_row, text=label, text_color="#334155").pack(side=tk.LEFT, padx=(0, 4))
+            ctk.CTkEntry(reg_row, textvariable=var, width=80).pack(side=tk.LEFT, padx=(0, 12))
 
-        ttk.Button(
-            tab, text="Pick Screen Region Visually...", command=self._launch_region_picker
-        ).pack(anchor=tk.W, pady=(0, 14))
+        ctk.CTkButton(
+            reg_row,
+            text="Pick Screen Region...",
+            height=32,
+            command=self._launch_region_picker,
+        ).pack(side=tk.LEFT)
 
-        ttk.Separator(tab, orient=tk.HORIZONTAL).pack(fill=tk.X, pady=8)
-        ttk.Label(tab, text="Rate-Limiting & Anti-Loop Protection", font=("Segoe UI", 9, "bold")).pack(
-            anchor=tk.W, pady=(0, 6)
-        )
+        ctk.CTkFrame(inner, height=1, fg_color="#e2e8f0").pack(fill=tk.X, pady=12)
 
-        rl_grid = ttk.Frame(tab)
-        rl_grid.pack(fill=tk.X)
+        # Non-intrusive mouse safety section
+        ctk.CTkLabel(
+            inner,
+            text="Non-Intrusive Multi-Screen Mouse Protection",
+            font=ctk.CTkFont(size=14, weight="bold"),
+            text_color="#0f172a",
+        ).pack(anchor="w", pady=(0, 8))
 
+        self.click_strategy_var = tk.StringVar(value=self.config.click_strategy.value)
+        ctk.CTkRadioButton(
+            inner,
+            text="UIA Zero-Mouse First (clicks button silently without touching your cursor; falls back only when idle)",
+            value=ClickStrategy.UIA_NO_MOUSE_FIRST.value,
+            variable=self.click_strategy_var,
+            text_color="#0f172a",
+        ).pack(anchor="w", pady=3)
+        ctk.CTkRadioButton(
+            inner,
+            text="Human Mouse Glide When Idle (moves cursor smoothly when idle and restores cursor after click)",
+            value=ClickStrategy.HUMAN_MOUSE_WHEN_IDLE.value,
+            variable=self.click_strategy_var,
+            text_color="#0f172a",
+        ).pack(anchor="w", pady=3)
+
+        self.respect_mouse_var = tk.BooleanVar(value=self.config.respect_active_mouse)
+        ctk.CTkCheckBox(
+            inner,
+            text="Defer pointer clicks if user is actively moving mouse or working on another connected monitor",
+            variable=self.respect_mouse_var,
+            text_color="#0f172a",
+        ).pack(anchor="w", pady=(8, 4))
+
+        self.restore_cursor_var = tk.BooleanVar(value=self.config.restore_cursor_after_click)
+        ctk.CTkCheckBox(
+            inner,
+            text="Restore original cursor position & prior window immediately after pointer click",
+            variable=self.restore_cursor_var,
+            text_color="#0f172a",
+        ).pack(anchor="w", pady=4)
+
+        ctk.CTkFrame(inner, height=1, fg_color="#e2e8f0").pack(fill=tk.X, pady=12)
+
+        # Limits
+        rl_row = ctk.CTkFrame(inner, fg_color="transparent")
+        rl_row.pack(fill=tk.X)
         self.cooldown_var = tk.StringVar()
         self.max_cpm_var = tk.StringVar()
         self.same_dialog_var = tk.StringVar()
-        self.poll_ms_var = tk.StringVar()
+        self.idle_guard_var = tk.StringVar()
 
-        fields = [
-            ("Min click cooldown (sec):", self.cooldown_var),
-            ("Max clicks per minute:", self.max_cpm_var),
-            ("Duplicate dialog cooldown (sec):", self.same_dialog_var),
-            ("Poll interval (ms):", self.poll_ms_var),
-        ]
-        for row_idx, (lbl, var) in enumerate(fields):
-            ttk.Label(rl_grid, text=lbl).grid(row=row_idx, column=0, sticky=tk.W, pady=3)
-            ttk.Entry(rl_grid, textvariable=var, width=10).grid(
-                row=row_idx, column=1, sticky=tk.W, padx=(8, 0), pady=3
-            )
+        for lbl, var in [
+            ("Min Cooldown (s):", self.cooldown_var),
+            ("Max Clicks/Min:", self.max_cpm_var),
+            ("Same-Dialog Cooldown (s):", self.same_dialog_var),
+            ("Mouse Idle Guard (ms):", self.idle_guard_var),
+        ]:
+            blk = ctk.CTkFrame(rl_row, fg_color="transparent")
+            blk.pack(side=tk.LEFT, padx=(0, 18))
+            ctk.CTkLabel(blk, text=lbl, text_color="#334155").pack(anchor="w")
+            ctk.CTkEntry(blk, textvariable=var, width=100).pack(anchor="w", pady=(2, 0))
 
     def _load_config_into_ui(self) -> None:
         self.folders_listbox.delete(0, tk.END)
@@ -405,10 +867,16 @@ class SmartAllowGuardApp:
         self.cooldown_var.set(str(self.config.rate_limit.min_cooldown_seconds))
         self.max_cpm_var.set(str(self.config.rate_limit.max_clicks_per_minute))
         self.same_dialog_var.set(str(self.config.rate_limit.same_dialog_cooldown_seconds))
-        self.poll_ms_var.set(str(self.config.poll_interval_ms))
+        self.idle_guard_var.set(str(self.config.mouse_idle_guard_ms))
 
         self.safe_mode_var.set(self.config.safe_mode.value)
         self.dry_run_var.set(self.config.dry_run)
+        self.allow_cwd_var.set(self.config.allow_process_cwd_scope)
+        self.click_strategy_var.set(self.config.click_strategy.value)
+        self.respect_mouse_var.set(self.config.respect_active_mouse)
+        self.restore_cursor_var.set(self.config.restore_cursor_after_click)
+        self.show_hud_var.set(self.config.show_floating_hud)
+        self._on_toggle_hud_visibility(save=False)
         self._refresh_status_banner()
 
     def _collect_config_from_ui(self) -> GuardConfig:
@@ -437,8 +905,6 @@ class SmartAllowGuardApp:
             height=max(10, int(self.reg_h_var.get())),
         )
 
-        from .models import RateLimitConfig
-
         rate_limit = RateLimitConfig(
             min_cooldown_seconds=max(0.5, float(self.cooldown_var.get())),
             max_clicks_per_minute=max(1, int(self.max_cpm_var.get())),
@@ -453,10 +919,18 @@ class SmartAllowGuardApp:
             blocked_keywords=keywords,
             safe_mode=SafeMode(self.safe_mode_var.get()),
             dry_run=self.dry_run_var.get(),
-            poll_interval_ms=max(150, min(10000, int(self.poll_ms_var.get()))),
+            poll_interval_ms=self.config.poll_interval_ms,
             rate_limit=rate_limit,
             hotkey_toggle_pause=self.config.hotkey_toggle_pause,
             auto_pause_on_blocked_keyword=self.config.auto_pause_on_blocked_keyword,
+            allow_process_cwd_scope=self.allow_cwd_var.get(),
+            click_strategy=ClickStrategy(self.click_strategy_var.get()),
+            respect_active_mouse=self.respect_mouse_var.get(),
+            mouse_idle_guard_ms=max(200, min(10000, int(self.idle_guard_var.get()))),
+            restore_cursor_after_click=self.restore_cursor_var.get(),
+            human_like_click=True,
+            click_move_duration_ms=self.config.click_move_duration_ms,
+            show_floating_hud=self.show_hud_var.get(),
         )
 
     def save_config_from_ui(self) -> bool:
@@ -472,6 +946,21 @@ class SmartAllowGuardApp:
 
     def _on_mode_changed(self) -> None:
         self.save_config_from_ui()
+
+    def _on_toggle_hud_visibility(self, save: bool = True) -> None:
+        if self.show_hud_var.get():
+            self.hud.deiconify()
+            self.hud.lift()
+        else:
+            self.hud.withdraw()
+        if save:
+            self.save_config_from_ui()
+
+    def show_settings_window(self) -> None:
+        self.root.deiconify()
+        self.root.state("normal")
+        self.root.lift()
+        self.root.focus_force()
 
     def _add_folder_from_entry(self) -> None:
         raw = self.folder_entry_var.get().strip()
@@ -520,6 +1009,7 @@ class SmartAllowGuardApp:
             self.is_running = True
         else:
             self.is_running = not self.is_running
+        self._last_seen_fingerprint = ""
         self._refresh_status_banner()
 
     def emergency_stop(self) -> None:
@@ -533,7 +1023,7 @@ class SmartAllowGuardApp:
                 process_name="SYSTEM",
                 window_title="Emergency Stop",
                 button_text="-",
-                reason="Emergency stop activated (hotkey or ESC). All clicking halted.",
+                reason="Emergency stop activated (Ctrl+Alt+P or ESC). All clicking halted.",
                 dry_run=self.config.dry_run,
             )
         )
@@ -542,25 +1032,29 @@ class SmartAllowGuardApp:
         self._ui_queue.put(("hotkey_toggle",))
 
     def _refresh_status_banner(self) -> None:
-        dry_suffix = "Dry-Run (Simulate)" if self.config.dry_run else "Live Clicks Enabled"
+        dry_suffix = "DRY-RUN" if self.config.dry_run else "LIVE"
         if self.emergency_stopped:
-            self.status_var.set(f"EMERGENCY STOPPED · {dry_suffix}")
-            self.status_label.configure(foreground="#dc2626")
+            self.status_var.set(f"STOPPED · {dry_suffix}")
+            self.status_label.configure(text_color="#f87171")
             self.btn_toggle.configure(text="Resume Guard")
         elif self.is_running:
-            self.status_var.set(f"MONITORING ACTIVE · {dry_suffix}")
-            self.status_label.configure(foreground="#15803d")
+            self.status_var.set(f"ACTIVE · {dry_suffix}")
+            self.status_label.configure(text_color="#4ade80")
             self.btn_toggle.configure(text="Pause Guard")
         else:
             self.status_var.set(f"PAUSED · {dry_suffix}")
-            self.status_label.configure(foreground="#b45309")
+            self.status_label.configure(text_color="#fbbf24")
             self.btn_toggle.configure(text="Start Guard")
+        if hasattr(self, "hud") and self.hud.winfo_exists():
+            self.hud.update_state(self.is_running, self.emergency_stopped, self.config.dry_run)
 
     def _monitor_loop(self) -> None:
         while not self._stop_worker.is_set():
             interval_s = max(0.15, self.config.poll_interval_ms / 1000.0)
             if self.is_running and not self.emergency_stopped and not self.pending_prompt_open:
-                ctx = self.detector.inspect_active_dialog()
+                ctx = self.detector.inspect_active_dialog(
+                    allowed_processes=self.config.allowed_processes
+                )
                 if ctx is not None and ctx.fingerprint != self._last_seen_fingerprint:
                     self._last_seen_fingerprint = ctx.fingerprint
                     decision = self.policy_engine.evaluate(ctx, self.config)
@@ -592,6 +1086,13 @@ class SmartAllowGuardApp:
             self.is_running = False
             self._refresh_status_banner()
 
+        if decision.target_button is not None and decision.outcome in (
+            DecisionOutcome.ALLOWED,
+            DecisionOutcome.DRY_RUN_MATCH,
+        ):
+            ring_color = "#38bdf8" if self.config.dry_run else "#22c55e"
+            ClickHighlightOverlay(self.root, decision.target_button.rect, color=ring_color)
+
         if decision.outcome == DecisionOutcome.ALLOWED and decision.target_button is not None:
             ok, click_msg = self.executor.click_button(
                 ctx,
@@ -601,8 +1102,14 @@ class SmartAllowGuardApp:
             )
             if ok:
                 self.policy_engine.rate_limiter.record_click(ctx.fingerprint)
-            final_outcome = DecisionOutcome.ALLOWED if ok else DecisionOutcome.BLOCKED
-            final_reason = click_msg if not ok else decision.reason
+                final_outcome = DecisionOutcome.ALLOWED
+                final_reason = click_msg
+            else:
+                if click_msg.startswith("Deferred:"):
+                    # Allow clean retry as soon as the user stops moving their mouse.
+                    self._last_seen_fingerprint = ""
+                final_outcome = DecisionOutcome.BLOCKED
+                final_reason = click_msg
         elif decision.outcome == DecisionOutcome.ASK_USER and decision.target_button is not None:
             self._prompt_user_approval(ctx, decision)
             return
@@ -681,6 +1188,8 @@ class SmartAllowGuardApp:
             ),
             tags=(entry.outcome.value,),
         )
+        if hasattr(self, "hud") and self.hud.winfo_exists():
+            self.hud.set_last_event(f"{entry.outcome.value} · {entry.process_name} · {entry.reason}")
 
     def clear_log(self) -> None:
         self.log_entries.clear()
@@ -711,13 +1220,13 @@ class SmartAllowGuardApp:
         if not self.save_config_from_ui():
             return
 
-        win = tk.Toplevel(self.root)
+        win = ctk.CTkToplevel(self.root)
         win.title("Simulate Prompt Evaluation")
-        win.geometry("520x420")
+        win.geometry("540x430")
         win.transient(self.root)
 
-        frm = ttk.Frame(win, padding=14)
-        frm.pack(fill=tk.BOTH, expand=True)
+        frm = ctk.CTkFrame(win, fg_color="transparent")
+        frm.pack(fill=tk.BOTH, expand=True, padx=18, pady=18)
 
         proc_var = tk.StringVar(
             value=self.config.allowed_processes[0] if self.config.allowed_processes else "Code.exe"
@@ -728,28 +1237,28 @@ class SmartAllowGuardApp:
             else r"C:\Projects\MyApp"
         )
         btn_var = tk.StringVar(value="Allow")
-        x_var = tk.StringVar(value=str(self.config.allowed_screen_region.x + 120))
-        y_var = tk.StringVar(value=str(self.config.allowed_screen_region.y + 120))
+        x_var = tk.StringVar(value=str(self.config.allowed_screen_region.x + 140))
+        y_var = tk.StringVar(value=str(self.config.allowed_screen_region.y + 140))
 
-        ttk.Label(frm, text="Process Name:").pack(anchor=tk.W)
-        ttk.Entry(frm, textvariable=proc_var).pack(fill=tk.X, pady=(0, 8))
+        ctk.CTkLabel(frm, text="Process Name:").pack(anchor="w")
+        ctk.CTkEntry(frm, textvariable=proc_var).pack(fill=tk.X, pady=(2, 10))
 
-        ttk.Label(frm, text="Dialog Prompt Text:").pack(anchor=tk.W)
-        prompt_box = tk.Text(frm, height=5, font=("Segoe UI", 9))
+        ctk.CTkLabel(frm, text="Dialog Prompt Text:").pack(anchor="w")
+        prompt_box = ctk.CTkTextbox(frm, height=110)
         prompt_box.insert(
             "1.0",
             f"Do you trust the authors of the files in {default_folder}\\src?",
         )
-        prompt_box.pack(fill=tk.X, pady=(0, 8))
+        prompt_box.pack(fill=tk.X, pady=(2, 10))
 
-        row = ttk.Frame(frm)
-        row.pack(fill=tk.X, pady=(0, 10))
-        ttk.Label(row, text="Button Text:").pack(side=tk.LEFT)
-        ttk.Entry(row, textvariable=btn_var, width=14).pack(side=tk.LEFT, padx=(4, 12))
-        ttk.Label(row, text="X:").pack(side=tk.LEFT)
-        ttk.Entry(row, textvariable=x_var, width=7).pack(side=tk.LEFT, padx=(2, 8))
-        ttk.Label(row, text="Y:").pack(side=tk.LEFT)
-        ttk.Entry(row, textvariable=y_var, width=7).pack(side=tk.LEFT, padx=(2, 0))
+        row = ctk.CTkFrame(frm, fg_color="transparent")
+        row.pack(fill=tk.X, pady=(0, 14))
+        ctk.CTkLabel(row, text="Button:").pack(side=tk.LEFT)
+        ctk.CTkEntry(row, textvariable=btn_var, width=110).pack(side=tk.LEFT, padx=(6, 14))
+        ctk.CTkLabel(row, text="X:").pack(side=tk.LEFT)
+        ctk.CTkEntry(row, textvariable=x_var, width=70).pack(side=tk.LEFT, padx=(4, 10))
+        ctk.CTkLabel(row, text="Y:").pack(side=tk.LEFT)
+        ctk.CTkEntry(row, textvariable=y_var, width=70).pack(side=tk.LEFT, padx=(4, 0))
 
         def run_sim() -> None:
             bx = int(x_var.get())
@@ -786,15 +1295,51 @@ class SmartAllowGuardApp:
             )
             win.destroy()
 
-        ttk.Button(frm, text="Evaluate Rules & Log Result", command=run_sim).pack(anchor=tk.E)
+        ctk.CTkButton(frm, text="Evaluate Rules & Log Result", command=run_sim).pack(anchor="e")
 
-    def _on_close(self) -> None:
+    def _start_tray_icon(self) -> None:
+        if pystray is None or Image is None or ImageDraw is None:
+            return
+        try:
+            img = Image.new("RGBA", (64, 64), (15, 23, 42, 255))
+            draw = ImageDraw.Draw(img)
+            draw.polygon([(32, 8), (54, 18), (50, 42), (32, 56), (14, 42), (10, 18)], fill=(2, 132, 199, 255))
+            draw.line([(23, 33), (30, 40), (43, 24)], fill=(255, 255, 255, 255), width=5)
+
+            menu = pystray.Menu(
+                pystray.MenuItem("Open Settings", lambda: self.root.after(0, self.show_settings_window)),
+                pystray.MenuItem("Start / Pause Guard", lambda: self.root.after(0, self.toggle_guard)),
+                pystray.MenuItem("Emergency Stop", lambda: self.root.after(0, self.emergency_stop)),
+                pystray.MenuItem("Exit", lambda: self.root.after(0, self.quit_app)),
+            )
+            self._tray_icon = pystray.Icon("SmartAllowGuard", img, "SmartAllowGuard", menu)
+            threading.Thread(target=self._tray_icon.run, daemon=True).start()
+        except Exception:
+            self._tray_icon = None
+
+    def _on_window_close_button(self) -> None:
+        # Minimize to floating HUD / system tray when closed so the floating guard stays active on screen.
+        if self.config.show_floating_hud or self._tray_icon is not None:
+            self.root.withdraw()
+        else:
+            self.quit_app()
+
+    def quit_app(self) -> None:
         self._stop_worker.set()
         self.hotkey_listener.stop()
+        if self._tray_icon is not None:
+            try:
+                self._tray_icon.stop()
+            except Exception:
+                pass
+        if hasattr(self, "hud") and self.hud.winfo_exists():
+            self.hud.destroy()
         self.root.destroy()
 
 
 def run_app(config_path: str | Path = "config.json") -> None:
-    root = tk.Tk()
+    ctk.set_appearance_mode("light")
+    ctk.set_default_color_theme("blue")
+    root = ctk.CTk()
     SmartAllowGuardApp(root, config_path=config_path)
     root.mainloop()

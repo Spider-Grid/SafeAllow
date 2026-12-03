@@ -94,7 +94,6 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      {/* Left: Editable Policy Rules */}
       <div className="lg:col-span-7 space-y-6">
         {/* Allowed Folders */}
         <section className="bg-white border border-slate-200 rounded-lg p-5">
@@ -159,6 +158,18 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
               ))
             )}
           </div>
+
+          <label className="flex items-center gap-2 text-xs text-slate-700 mt-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={config.allow_process_cwd_scope}
+              onChange={(e) =>
+                onChangeConfig({ ...config, allow_process_cwd_scope: e.target.checked })
+              }
+              className="rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+            />
+            Allow verified process working directory (CWD) when dialog text omits full path
+          </label>
         </section>
 
         {/* Allowed Processes & Button Labels */}
@@ -173,7 +184,6 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {/* Processes */}
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1.5">
                 Allowed Processes (.exe)
@@ -216,7 +226,6 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
               </div>
             </div>
 
-            {/* Button Texts */}
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1.5">
                 Allowed Button Texts
@@ -261,12 +270,17 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
           </div>
         </section>
 
-        {/* Screen Region & Rate Limits */}
+        {/* Non-Intrusive Multi-Screen Mouse Protection & Region */}
         <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-slate-900">
-              Screen Region &amp; Rate Limits
-            </h2>
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                Screen Region &amp; Multi-Monitor Mouse Safety
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Prevents cursor hijacking when you are actively working on another monitor or app.
+              </p>
+            </div>
             <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
               <input
                 type="checkbox"
@@ -282,8 +296,65 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
                 }
                 className="rounded border-slate-300 text-slate-900 focus:ring-slate-900"
               />
-              Enforce Screen Region
+              Enforce Region
             </label>
+          </div>
+
+          <div className="space-y-2 border border-slate-200 rounded-md p-3 bg-slate-50/70">
+            <div className="text-xs font-medium text-slate-700">Click Strategy</div>
+            <label className="flex items-start gap-2 text-xs text-slate-800 cursor-pointer">
+              <input
+                type="radio"
+                name="click_strategy"
+                checked={config.click_strategy === 'uia_no_mouse_first'}
+                onChange={() =>
+                  onChangeConfig({ ...config, click_strategy: 'uia_no_mouse_first' })
+                }
+                className="mt-0.5 text-slate-900"
+              />
+              <span>
+                <strong>UIA Zero-Mouse First (Recommended)</strong> — invokes button via Windows Accessibility without moving your cursor or disturbing another monitor.
+              </span>
+            </label>
+            <label className="flex items-start gap-2 text-xs text-slate-800 cursor-pointer">
+              <input
+                type="radio"
+                name="click_strategy"
+                checked={config.click_strategy === 'human_mouse_when_idle'}
+                onChange={() =>
+                  onChangeConfig({ ...config, click_strategy: 'human_mouse_when_idle' })
+                }
+                className="mt-0.5 text-slate-900"
+              />
+              <span>
+                <strong>Human Mouse Glide When Idle</strong> — smoothly glides pointer only when idle and restores your cursor immediately after clicking.
+              </span>
+            </label>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-200">
+              <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={config.respect_active_mouse}
+                  onChange={(e) =>
+                    onChangeConfig({ ...config, respect_active_mouse: e.target.checked })
+                  }
+                  className="rounded border-slate-300 text-slate-900"
+                />
+                Defer pointer if user mouse is active
+              </label>
+              <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={config.restore_cursor_after_click}
+                  onChange={(e) =>
+                    onChangeConfig({ ...config, restore_cursor_after_click: e.target.checked })
+                  }
+                  className="rounded border-slate-300 text-slate-900"
+                />
+                Restore cursor &amp; window after click
+              </label>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -317,10 +388,10 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
             ))}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100">
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">
-                Min Cooldown (sec)
+                Min Cooldown (s)
               </label>
               <input
                 type="number"
@@ -341,7 +412,7 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">
-                Max Clicks / Min
+                Max Clicks/Min
               </label>
               <input
                 type="number"
@@ -361,7 +432,7 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">
-                Same-Dialog Cooldown (s)
+                Same-Dialog (s)
               </label>
               <input
                 type="number"
@@ -374,6 +445,24 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
                       ...config.rate_limit,
                       same_dialog_cooldown_seconds: Math.max(1, Number(e.target.value) || 1),
                     },
+                  })
+                }
+                className="w-full px-3 py-1.5 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-md"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                Mouse Idle (ms)
+              </label>
+              <input
+                type="number"
+                min="200"
+                step="100"
+                value={config.mouse_idle_guard_ms}
+                onChange={(e) =>
+                  onChangeConfig({
+                    ...config,
+                    mouse_idle_guard_ms: Math.max(200, Number(e.target.value) || 1200),
                   })
                 }
                 className="w-full px-3 py-1.5 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-md"

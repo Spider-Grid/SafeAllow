@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "smartallowguard"
+version = "1.1.0"
+description = "Context-aware, non-intrusive Windows desktop permission guard with floating HUD and strict safety rules."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "customtkinter>=5.2.2",
+    "uiautomation>=2.0.18",
+    "psutil>=5.9.8",
+    "pystray>=0.19.5",
+    "Pillow>=10.2.0",
+]
+
+[project.gui-scripts]
+smartallowguard = "smartallowguard.__main__:main"

@@ -1,5 +1,7 @@
 export type SafeMode = 'ask_before_clicking' | 'auto_allow_matching';
 
+export type ClickStrategy = 'uia_no_mouse_first' | 'human_mouse_when_idle';
+
 export type DecisionOutcome =
   | 'ALLOWED'
   | 'ASK_USER'
@@ -39,6 +41,14 @@ export interface GuardConfig {
   rate_limit: RateLimitConfig;
   hotkey_toggle_pause: string;
   auto_pause_on_blocked_keyword: boolean;
+  allow_process_cwd_scope: boolean;
+  click_strategy: ClickStrategy;
+  respect_active_mouse: boolean;
+  mouse_idle_guard_ms: number;
+  restore_cursor_after_click: boolean;
+  human_like_click: boolean;
+  click_move_duration_ms: number;
+  show_floating_hud: boolean;
 }
 
 export interface DetectedButton {
@@ -55,6 +65,7 @@ export interface DialogContext {
   dialog_bounds: Rect;
   candidate_buttons: DetectedButton[];
   fingerprint: string;
+  process_cwd?: string;
 }
 
 export interface RuleCheckResult {
@@ -87,7 +98,7 @@ export interface ActivityLogEntry {
 
 export const DEFAULT_CONFIG: GuardConfig = {
   allowed_folders: ['C:\\Projects\\MyApp'],
-  allowed_processes: ['devenv.exe', 'Code.exe', 'WindowsTerminal.exe'],
+  allowed_processes: ['devenv.exe', 'Code.exe', 'Cursor.exe', 'WindowsTerminal.exe'],
   allowed_screen_region: {
     enabled: true,
     x: 100,
@@ -116,7 +127,7 @@ export const DEFAULT_CONFIG: GuardConfig = {
   ],
   safe_mode: 'ask_before_clicking',
   dry_run: true,
-  poll_interval_ms: 500,
+  poll_interval_ms: 450,
   rate_limit: {
     min_cooldown_seconds: 3.0,
     max_clicks_per_minute: 6,
@@ -124,6 +135,14 @@ export const DEFAULT_CONFIG: GuardConfig = {
   },
   hotkey_toggle_pause: 'Ctrl+Alt+P',
   auto_pause_on_blocked_keyword: true,
+  allow_process_cwd_scope: true,
+  click_strategy: 'uia_no_mouse_first',
+  respect_active_mouse: true,
+  mouse_idle_guard_ms: 1200,
+  restore_cursor_after_click: true,
+  human_like_click: true,
+  click_move_duration_ms: 140,
+  show_floating_hud: true,
 };
 
 export interface DialogPreset {
@@ -151,6 +170,7 @@ export const DIALOG_PRESETS: DialogPreset[] = [
         { text: 'Cancel', rect: { left: 794, top: 492, right: 894, bottom: 528 } },
       ],
       fingerprint: 'preset_vscode_trust',
+      process_cwd: 'C:\\Projects\\MyApp',
     },
   },
   {
@@ -170,6 +190,7 @@ export const DIALOG_PRESETS: DialogPreset[] = [
         { text: 'Cancel', rect: { left: 828, top: 472, right: 920, bottom: 508 } },
       ],
       fingerprint: 'preset_vs_nuget',
+      process_cwd: 'C:\\Projects\\MyApp',
     },
   },
   {
@@ -188,6 +209,7 @@ export const DIALOG_PRESETS: DialogPreset[] = [
         { text: 'Allow', rect: { left: 700, top: 462, right: 796, bottom: 498 } },
       ],
       fingerprint: 'preset_outside_folder',
+      process_cwd: 'C:\\Projects\\MyApp',
     },
   },
   {
@@ -308,6 +330,21 @@ function canonicalCompare(pathStr: string): string {
   return trimmed;
 }
 
+function isInsideFolders(candidate: string, folders: string[]): string | null {
+  if (TRAVERSAL_RE.test(candidate)) return null;
+  const candNorm = canonicalCompare(candidate);
+  for (const folder of folders) {
+    const res = normalizeAllowedFolder(folder);
+    if (!res.valid) continue;
+    const folderNorm = canonicalCompare(res.normalized);
+    const sep = /^[a-zA-Z]:\\|^\\\\/.test(folderNorm) ? '\\' : '/';
+    if (candNorm === folderNorm || candNorm.startsWith(folderNorm + sep)) {
+      return res.normalized;
+    }
+  }
+  return null;
+}
+
 export function extractPathsFromText(text: string): string[] {
   const found: string[] = [];
   const winMatches = text.match(WIN_PATH_RE) ?? [];
@@ -375,40 +412,34 @@ export function evaluateDialog(
   } else if (config.allowed_folders.length === 0) {
     folderOk = false;
     folderDetail = 'Blocked: allowed_folders list is empty.';
-  } else if (extractedPaths.length === 0) {
-    folderOk = false;
-    folderDetail = 'Blocked: ambiguous context — no explicit path inside allowed_folders found.';
-  } else {
+  } else if (extractedPaths.length > 0) {
     let allInside = true;
     for (const candidate of extractedPaths) {
-      if (TRAVERSAL_RE.test(candidate)) {
-        allInside = false;
-        folderDetail = `Blocked path traversal ('..') in '${candidate}'.`;
-        break;
-      }
-      const candNorm = canonicalCompare(candidate);
-      let candidateMatched = false;
-      for (const folder of config.allowed_folders) {
-        const res = normalizeAllowedFolder(folder);
-        if (!res.valid) continue;
-        const folderNorm = canonicalCompare(res.normalized);
-        const sep = /^[a-zA-Z]:\\|^\\\\/.test(folderNorm) ? '\\' : '/';
-        if (candNorm === folderNorm || candNorm.startsWith(folderNorm + sep)) {
-          candidateMatched = true;
-          if (!matchedFolder) matchedFolder = res.normalized;
-          break;
-        }
-      }
-      if (!candidateMatched) {
+      const hit = isInsideFolders(candidate, config.allowed_folders);
+      if (!hit) {
         allInside = false;
         folderDetail = `Path '${candidate}' is outside allowed_folders.`;
         break;
       }
+      if (!matchedFolder) matchedFolder = hit;
     }
     folderOk = allInside;
     if (folderOk) {
       folderDetail = `All ${extractedPaths.length} referenced path(s) stay inside '${matchedFolder}'.`;
     }
+  } else if (config.allow_process_cwd_scope && context.process_cwd) {
+    const hit = isInsideFolders(context.process_cwd, config.allowed_folders);
+    if (hit) {
+      folderOk = true;
+      matchedFolder = hit;
+      folderDetail = `Active process working directory '${context.process_cwd}' is inside '${hit}'.`;
+    } else {
+      folderOk = false;
+      folderDetail = `Blocked: process CWD '${context.process_cwd}' is outside allowed_folders.`;
+    }
+  } else {
+    folderOk = false;
+    folderDetail = 'Blocked: ambiguous context — no explicit path inside allowed_folders found.';
   }
 
   checks.push({

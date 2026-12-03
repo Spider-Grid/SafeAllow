@@ -25,9 +25,9 @@ import {
 type ActiveTab = 'simulator' | 'policy' | 'code';
 
 const TAB_LABELS: Record<ActiveTab, string> = {
-  simulator: 'Simulator & Live Log',
+  simulator: 'Simulator & Floating HUD',
   policy: 'Policy & Config',
-  code: 'Code & .exe Build',
+  code: 'Installer, Code & .exe Build',
 };
 
 export function App() {
@@ -35,6 +35,7 @@ export function App() {
   const [config, setConfig] = useState<GuardConfig>(DEFAULT_CONFIG);
   const [guardActive, setGuardActive] = useState<boolean>(false);
   const [emergencyStopped, setEmergencyStopped] = useState<boolean>(false);
+  const [userMouseOnScreen2, setUserMouseOnScreen2] = useState<boolean>(false);
   const [logEntries, setLogEntries] = useState<ActivityLogEntry[]>([]);
   const [lastDecision, setLastDecision] = useState<EvaluationDecision | null>(null);
   const [pendingApproval, setPendingApproval] = useState<{
@@ -82,7 +83,6 @@ export function App() {
     setGuardActive((prev) => !prev);
   }, [emergencyStopped]);
 
-  // Global keyboard shortcut: Ctrl+Alt+P or Escape
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey && e.altKey && e.key.toLowerCase() === 'p') || e.key === 'Escape') {
@@ -114,9 +114,43 @@ export function App() {
     }
 
     if (decision.outcome === 'ALLOWED') {
+      if (
+        userMouseOnScreen2 &&
+        config.click_strategy === 'human_mouse_when_idle' &&
+        config.respect_active_mouse
+      ) {
+        appendLog({
+          outcome: 'BLOCKED',
+          process_name: ctx.process_name,
+          window_title: ctx.dialog_title || ctx.window_title,
+          button_text: decision.target_button?.text ?? '-',
+          reason:
+            'Deferred: user cursor is active on Screen 2 (Switch to UIA Zero-Mouse First to click without touching mouse).',
+          dry_run: config.dry_run,
+          checks: decision.checks,
+        });
+        return;
+      }
+
       rateTrackerRef.current.lastClickMs = nowMs;
       rateTrackerRef.current.clickTimestampsMs.push(nowMs);
       rateTrackerRef.current.dialogLastClickedMs[ctx.fingerprint] = nowMs;
+
+      const methodNote =
+        config.click_strategy === 'uia_no_mouse_first'
+          ? 'via UIA InvokePattern (zero mouse interference on Screen 2)'
+          : 'via idle-guarded SendInput (cursor restored)';
+
+      appendLog({
+        outcome: 'ALLOWED',
+        process_name: ctx.process_name || 'unknown',
+        window_title: ctx.dialog_title || ctx.window_title,
+        button_text: decision.target_button?.text ?? '-',
+        reason: `ALLOWED: Executed '${decision.target_button?.text}' ${methodNote} within '${decision.matched_folder}'.`,
+        dry_run: config.dry_run,
+        checks: decision.checks,
+      });
+      return;
     }
 
     appendLog({
@@ -191,23 +225,20 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col lg:flex-row">
-      {/* Sidebar (256px) */}
       <aside className="w-full lg:w-64 shrink-0 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col justify-between">
         <div>
-          {/* Brand Wordmark */}
           <div className="px-5 py-4 border-b border-slate-200">
             <span className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap">
               SmartAllowGuard
             </span>
           </div>
 
-          {/* Primary Navigation */}
           <nav className="p-3 space-y-1">
             {(
               [
-                { id: 'simulator', label: 'Simulator & Live Log', icon: Shield },
+                { id: 'simulator', label: 'Simulator & Floating HUD', icon: Shield },
                 { id: 'policy', label: 'Policy & Config', icon: SlidersHorizontal },
-                { id: 'code', label: 'Code & .exe Build', icon: Code2 },
+                { id: 'code', label: 'Installer & .exe Build', icon: Code2 },
               ] as const
             ).map((item) => {
               const Icon = item.icon;
@@ -230,7 +261,6 @@ export function App() {
             })}
           </nav>
 
-          {/* Guard Execution Controls */}
           <div className="mx-3 mt-3 pt-4 border-t border-slate-200 space-y-4">
             <div className="px-1">
               <div className="text-xs font-medium text-slate-500">Guard State</div>
@@ -261,7 +291,6 @@ export function App() {
               </button>
             </div>
 
-            {/* Safe Mode & Dry-Run Controls */}
             <div className="pt-3 border-t border-slate-200 space-y-3 px-1">
               <div>
                 <div className="text-xs font-medium text-slate-700 mb-1.5">Safe Mode</div>
@@ -302,11 +331,22 @@ export function App() {
                 />
                 <span>Dry-Run / Simulate (never send real clicks)</span>
               </label>
+
+              <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={config.show_floating_hud}
+                  onChange={(e) =>
+                    setConfig((c) => ({ ...c, show_floating_hud: e.target.checked }))
+                  }
+                  className="mt-0.5 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+                />
+                <span>Floating On-Screen HUD</span>
+              </label>
             </div>
           </div>
         </div>
 
-        {/* Quiet Sidebar Footer */}
         <div className="p-4 border-t border-slate-200 text-xs text-slate-500">
           <div>Windows 10/11 Desktop Project</div>
           <div className="mt-0.5 font-mono tabular-nums">
@@ -315,9 +355,7 @@ export function App() {
         </div>
       </aside>
 
-      {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Bar Contract: Breadcrumb left, 1 primary action right */}
         <header className="bg-white border-b border-slate-200 px-6 py-3.5 flex items-center justify-between gap-6">
           <div className="flex items-center gap-2 text-sm min-w-0">
             <span className="text-slate-500 whitespace-nowrap">SmartAllowGuard</span>
@@ -329,9 +367,9 @@ export function App() {
             <span className="hidden md:inline text-xs text-slate-500 whitespace-nowrap">
               {config.dry_run ? 'Dry-Run On' : 'Live Mode'}
               <span className="mx-1.5" aria-hidden="true">·</span>
-              {config.safe_mode === 'ask_before_clicking'
-                ? 'Ask Before Clicking'
-                : 'Auto-Allow Matching'}
+              {config.click_strategy === 'uia_no_mouse_first'
+                ? 'Zero-Mouse UIA'
+                : 'Idle-Guarded Mouse'}
             </span>
             <button
               type="button"
@@ -351,6 +389,11 @@ export function App() {
               config={config}
               guardActive={guardActive}
               emergencyStopped={emergencyStopped}
+              userMouseOnScreen2={userMouseOnScreen2}
+              onToggleUserMouseScreen2={setUserMouseOnScreen2}
+              onToggleGuard={handleToggleGuard}
+              onEmergencyStop={triggerEmergencyStop}
+              onOpenSettings={() => setActiveTab('policy')}
               logEntries={logEntries}
               lastDecision={lastDecision}
               onEvaluateContext={handleEvaluateContext}
@@ -365,7 +408,6 @@ export function App() {
         </main>
       </div>
 
-      {/* Interactive "Ask Before Clicking" Approval Dialog */}
       {pendingApproval && pendingApproval.decision.target_button && (
         <div
           className="fixed inset-0 z-50 bg-slate-950/50 flex items-center justify-center p-4"

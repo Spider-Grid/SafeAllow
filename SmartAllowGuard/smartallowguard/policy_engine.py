@@ -18,8 +18,6 @@ from .models import (
     SafeMode,
 )
 
-# Match Windows drive paths (C:\foo\bar or C:/foo/bar), UNC paths (\\server\share\path),
-# and Unix-like paths (/etc/passwd) embedded in dialog prose.
 _WIN_PATH_RE = re.compile(
     r'(?:[a-zA-Z]:[\\/][^\s"\'<>|;*?\r\n]+|\\\\[^\s"\'<>|;*?\r\n]+)'
 )
@@ -62,7 +60,6 @@ class RateLimiterState:
     ) -> tuple[bool, str]:
         ts = time.monotonic() if now is None else now
 
-        # Prune timestamps older than 60s
         while self.click_timestamps and ts - self.click_timestamps[0] > 60.0:
             self.click_timestamps.popleft()
 
@@ -99,11 +96,9 @@ def _is_windows_style_path(path_str: str) -> bool:
 
 
 def _canonical_compare_path(path_str: str) -> str:
-    # Normalize slashes and lowercase on Windows drive paths so tests work cross-platform.
     cleaned = path_str.strip().rstrip("\\/")
     if _is_windows_style_path(cleaned):
         normalized = cleaned.replace("/", "\\")
-        # Collapse '.' segments carefully without altering drive letters on POSIX
         parts: list[str] = []
         for idx, part in enumerate(normalized.split("\\")):
             if idx == 0:
@@ -146,10 +141,8 @@ def extract_paths_from_text(text: str) -> list[str]:
         cleaned = match.rstrip(".,;:)]}\"'")
         if cleaned and cleaned not in paths:
             paths.append(cleaned)
-    # Only scan POSIX paths if no drive letter prefix was already matched at that offset
     for match in _POSIX_PATH_RE.finditer(text):
         candidate = match.group(0).rstrip(".,;:)]}\"'")
-        # Ignore common URL fragments or prose slashes like "Yes/No"
         if candidate.count("/") >= 2 and candidate not in paths:
             paths.append(candidate)
     return paths
@@ -204,10 +197,7 @@ class DeterministicPolicyEngine:
         elif not config.allowed_folders:
             folder_ok = False
             folder_detail = "Blocked: allowed_folders list is empty."
-        elif not extracted_paths:
-            folder_ok = False
-            folder_detail = "Blocked: ambiguous context — no explicit path inside allowed_folders found."
-        else:
+        elif extracted_paths:
             all_inside = True
             outside_reason = ""
             for p in extracted_paths:
@@ -226,6 +216,20 @@ class DeterministicPolicyEngine:
                 if folder_ok
                 else outside_reason
             )
+        elif config.allow_process_cwd_scope and context.process_cwd:
+            inside, folder_hit, detail = is_path_within_allowed_folders(
+                context.process_cwd, config.allowed_folders
+            )
+            folder_ok = inside
+            matched_folder = folder_hit
+            folder_detail = (
+                f"Active process working directory '{context.process_cwd}' is inside '{folder_hit}'."
+                if inside
+                else f"Blocked: process CWD '{context.process_cwd}' is outside allowed_folders."
+            )
+        else:
+            folder_ok = False
+            folder_detail = "Blocked: ambiguous context — no explicit path inside allowed_folders found."
 
         checks.append(
             RuleCheckResult(
@@ -328,7 +332,6 @@ class DeterministicPolicyEngine:
             )
         )
 
-        # Optional pluggable local evaluator
         if self.extra_evaluator is not None:
             extra_ok, extra_detail = self.extra_evaluator.evaluate_extra(context, config)
             checks.append(
@@ -349,7 +352,6 @@ class DeterministicPolicyEngine:
                     requires_auto_pause=False,
                 )
 
-        # Fail-closed resolution order (safety-critical checks first)
         if not keywords_ok:
             return EvaluationDecision(
                 outcome=DecisionOutcome.BLOCKED,
@@ -394,7 +396,6 @@ class DeterministicPolicyEngine:
                 matched_folder=matched_folder,
             )
 
-        # All 5 safety checks passed!
         if config.dry_run:
             return EvaluationDecision(
                 outcome=DecisionOutcome.DRY_RUN_MATCH,

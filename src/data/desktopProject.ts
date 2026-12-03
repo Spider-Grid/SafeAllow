@@ -1,8 +1,13 @@
 import readmeRaw from '../../SmartAllowGuard/README.md?raw';
+import pyprojectRaw from '../../SmartAllowGuard/pyproject.toml?raw';
+import specRaw from '../../SmartAllowGuard/SmartAllowGuard.spec?raw';
 import requirementsRaw from '../../SmartAllowGuard/requirements.txt?raw';
 import configExampleRaw from '../../SmartAllowGuard/config.example.json?raw';
+import installBatRaw from '../../SmartAllowGuard/install.bat?raw';
+import uninstallBatRaw from '../../SmartAllowGuard/uninstall.bat?raw';
 import runBatRaw from '../../SmartAllowGuard/run.bat?raw';
 import buildExeBatRaw from '../../SmartAllowGuard/build_exe.bat?raw';
+import innoIssRaw from '../../SmartAllowGuard/installer/SmartAllowGuard.iss?raw';
 import initPyRaw from '../../SmartAllowGuard/smartallowguard/__init__.py?raw';
 import mainPyRaw from '../../SmartAllowGuard/smartallowguard/__main__.py?raw';
 import modelsPyRaw from '../../SmartAllowGuard/smartallowguard/models.py?raw';
@@ -26,25 +31,25 @@ export const DESKTOP_PROJECT_FILES: ProjectFileEntry[] = [
   {
     path: 'README.md',
     language: 'markdown',
-    description: 'Setup, direct run, PyInstaller .exe build guide, and safety model',
+    description: 'Setup, PC installer, floating HUD guide & PyInstaller .exe build instructions',
     content: readmeRaw,
   },
   {
-    path: 'requirements.txt',
-    language: 'text',
-    description: 'Minimal Windows Python dependencies (uiautomation, psutil, pyinstaller)',
-    content: requirementsRaw,
+    path: 'install.bat',
+    language: 'batch',
+    description: 'Windows PC installer (LocalAppData + Desktop/Start Menu shortcuts + auto-launch)',
+    content: installBatRaw,
   },
   {
-    path: 'config.example.json',
-    language: 'json',
-    description: 'Strict fail-closed default configuration template',
-    content: configExampleRaw,
+    path: 'uninstall.bat',
+    language: 'batch',
+    description: 'Cleanly remove installed shortcuts and LocalAppData files',
+    content: uninstallBatRaw,
   },
   {
     path: 'run.bat',
     language: 'batch',
-    description: 'One-click Windows setup & direct launcher',
+    description: 'One-click portable Windows setup & direct launcher',
     content: runBatRaw,
   },
   {
@@ -52,6 +57,36 @@ export const DESKTOP_PROJECT_FILES: ProjectFileEntry[] = [
     language: 'batch',
     description: 'One-click test runner & standalone SmartAllowGuard.exe builder',
     content: buildExeBatRaw,
+  },
+  {
+    path: 'SmartAllowGuard.spec',
+    language: 'python',
+    description: 'PyInstaller spec collecting CustomTkinter, UIAutomation & tray assets',
+    content: specRaw,
+  },
+  {
+    path: 'installer/SmartAllowGuard.iss',
+    language: 'text',
+    description: 'Optional Inno Setup script to build SmartAllowGuard-Setup.exe wizard',
+    content: innoIssRaw,
+  },
+  {
+    path: 'pyproject.toml',
+    language: 'text',
+    description: 'Standard Python project & gui-scripts package manifest',
+    content: pyprojectRaw,
+  },
+  {
+    path: 'requirements.txt',
+    language: 'text',
+    description: 'Windows dependencies (customtkinter, uiautomation, psutil, pystray, pyinstaller)',
+    content: requirementsRaw,
+  },
+  {
+    path: 'config.example.json',
+    language: 'json',
+    description: 'Strict fail-closed default configuration template',
+    content: configExampleRaw,
   },
   {
     path: 'smartallowguard/__init__.py',
@@ -62,13 +97,13 @@ export const DESKTOP_PROJECT_FILES: ProjectFileEntry[] = [
   {
     path: 'smartallowguard/__main__.py',
     language: 'python',
-    description: 'Entry point with Windows DPI awareness & PyInstaller config resolution',
+    description: 'Entry point with Per-Monitor V2 DPI awareness & PyInstaller config resolution',
     content: mainPyRaw,
   },
   {
     path: 'smartallowguard/models.py',
     language: 'python',
-    description: 'Typed dataclasses for config, screen region, dialogs, decisions & logs',
+    description: 'Typed dataclasses for config, click strategy, region, dialogs & logs',
     content: modelsPyRaw,
   },
   {
@@ -80,25 +115,25 @@ export const DESKTOP_PROJECT_FILES: ProjectFileEntry[] = [
   {
     path: 'smartallowguard/policy_engine.py',
     language: 'python',
-    description: '5-stage deterministic safety engine, rate limiter & pluggable hook',
+    description: '5-stage deterministic safety engine, rate limiter & process CWD verification',
     content: policyEnginePyRaw,
   },
   {
     path: 'smartallowguard/window_detector.py',
     language: 'python',
-    description: 'Win32 foreground window & UI Automation dialog inspector',
+    description: 'Win32 + UIA popup/dialog & process CWD inspector',
     content: windowDetectorPyRaw,
   },
   {
     path: 'smartallowguard/click_executor.py',
     language: 'python',
-    description: 'TOCTOU-verified Win32 clicker & Ctrl+Alt+P global hotkey listener',
+    description: 'Zero-mouse UIA InvokePattern + multi-monitor idle-guarded SendInput clicker',
     content: clickExecutorPyRaw,
   },
   {
     path: 'smartallowguard/gui.py',
     language: 'python',
-    description: 'Tkinter desktop GUI, screen region drag-picker, simulator & live log',
+    description: 'CustomTkinter console, always-on-top Floating HUD, system tray & region picker',
     content: guiPyRaw,
   },
   {
@@ -110,7 +145,7 @@ export const DESKTOP_PROJECT_FILES: ProjectFileEntry[] = [
   {
     path: 'tests/test_policy_engine.py',
     language: 'python',
-    description: 'Unit tests for folder traversal, blocked keywords, region & rate limits',
+    description: 'Unit tests for folder traversal, CWD scope, blocked keywords, region & rate limits',
     content: testPolicyPyRaw,
   },
 ];

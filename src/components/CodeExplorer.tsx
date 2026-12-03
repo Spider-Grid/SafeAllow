@@ -36,15 +36,14 @@ export const CodeExplorer: React.FC<CodeExplorerProps> = ({ config }) => {
 
   return (
     <div className="space-y-6">
-      {/* Quick Windows Run & Build Instructions */}
       <div className="bg-white border border-slate-200 rounded-lg p-5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              Windows Run &amp; Standalone .exe Build Instructions
+              Windows PC Installer &amp; Standalone .exe Build Instructions
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Complete Python 3.11+ + Tkinter + Windows UI Automation repository ({DESKTOP_PROJECT_FILES.length} files, zero placeholders).
+              Complete Python 3.11+ · CustomTkinter Floating HUD · UIA Zero-Mouse Invoke · {DESKTOP_PROJECT_FILES.length} files.
             </p>
           </div>
           <button
@@ -62,12 +61,12 @@ export const CodeExplorer: React.FC<CodeExplorerProps> = ({ config }) => {
           <div className="space-y-1.5">
             <div className="flex items-center gap-1.5 font-semibold text-slate-900">
               <Terminal className="w-3.5 h-3.5 text-slate-600" />
-              01. Direct Run (No Setup)
+              01. Install on Windows PC
             </div>
             <p className="text-slate-600 leading-relaxed">
-              Unzip <code className="font-mono text-slate-900">SmartAllowGuard-Windows.zip</code> on Windows 10/11 (with Python 3.11+ installed) and double-click{' '}
-              <code className="font-mono text-slate-900">run.bat</code>. It creates <code className="font-mono">.venv</code>, installs dependencies, copies your{' '}
-              <code className="font-mono">config.json</code>, and launches the desktop GUI.
+              Extract the ZIP (or clone from GitHub) and double-click{' '}
+              <code className="font-mono text-slate-900">install.bat</code>. It installs to{' '}
+              <code className="font-mono">%LOCALAPPDATA%\SmartAllowGuard</code>, creates Desktop &amp; Start Menu shortcuts, and launches the floating HUD on screen.
             </p>
           </div>
 
@@ -77,31 +76,30 @@ export const CodeExplorer: React.FC<CodeExplorerProps> = ({ config }) => {
               02. Build Standalone .exe
             </div>
             <p className="text-slate-600 leading-relaxed">
-              Run <code className="font-mono text-slate-900">build_exe.bat</code> to execute the unit tests and compile a portable single-file executable at{' '}
-              <code className="font-mono text-slate-900">dist\SmartAllowGuard.exe</code> using PyInstaller (<code className="font-mono">--onefile --windowed</code>).
+              Run <code className="font-mono text-slate-900">build_exe.bat</code> to execute unit tests and compile{' '}
+              <code className="font-mono text-slate-900">dist\SmartAllowGuard.exe</code> via{' '}
+              <code className="font-mono">SmartAllowGuard.spec</code> (or use <code className="font-mono">installer\SmartAllowGuard.iss</code> for a Setup wizard).
             </p>
           </div>
 
           <div className="space-y-1.5">
             <div className="flex items-center gap-1.5 font-semibold text-slate-900">
               <Terminal className="w-3.5 h-3.5 text-slate-600" />
-              03. Verify Safety Tests
+              03. Zero-Mouse Multi-Screen Safety
             </div>
             <p className="text-slate-600 leading-relaxed">
-              Run <code className="font-mono text-slate-900">python -m unittest tests/test_policy_engine.py -v</code> to test path traversal blocking, blocked keywords, screen region bounds, and rate limits.
+              Uses Windows UIA <code className="font-mono">InvokePattern</code> first so your physical mouse is untouched across connected screens, and defers/restores cursor if pointer fallback is ever needed.
             </p>
           </div>
         </div>
       </div>
 
-      {/* Repository Browser + File Viewer */}
       <div className="grid grid-cols-1 lg:grid-cols-12 bg-white border border-slate-200 rounded-lg overflow-hidden">
-        {/* File Tree */}
         <aside className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-slate-200 bg-slate-50/70 p-3">
           <div className="px-2 py-1.5 text-xs font-semibold text-slate-500">
             SmartAllowGuard/
           </div>
-          <nav className="space-y-0.5 mt-1">
+          <nav className="space-y-0.5 mt-1 max-h-[640px] overflow-y-auto">
             {DESKTOP_PROJECT_FILES.map((file) => {
               const active = file.path === activeFile.path;
               return (
@@ -125,7 +123,6 @@ export const CodeExplorer: React.FC<CodeExplorerProps> = ({ config }) => {
           </nav>
         </aside>
 
-        {/* Source Viewer */}
         <div className="lg:col-span-8 flex flex-col min-w-0">
           <div className="flex items-center justify-between gap-4 px-4 py-3 border-b border-slate-200 bg-white">
             <div className="min-w-0">

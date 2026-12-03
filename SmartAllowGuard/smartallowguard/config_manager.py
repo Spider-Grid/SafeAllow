@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from .models import GuardConfig, RateLimitConfig, SafeMode, ScreenRegion
+from .models import ClickStrategy, GuardConfig, RateLimitConfig, SafeMode, ScreenRegion
 
 _DRIVE_OR_ROOT_RE = re.compile(r"^([a-zA-Z]:[\\/]|\\\\|/)")
 _WIN_PATH_PREFIX_RE = re.compile(r"^([a-zA-Z]:[\\/]|\\\\)")
@@ -22,7 +22,6 @@ def normalize_allowed_folder(raw_path: str) -> str:
     if not cleaned:
         raise ValueError("Folder path cannot be empty.")
 
-    # Block explicit parent traversal segments before resolution.
     parts = re.split(r"[\\/]+", cleaned)
     if ".." in parts:
         raise ValueError(f"Path traversal '..' is not allowed: {raw_path}")
@@ -85,6 +84,14 @@ def config_to_dict(config: GuardConfig) -> dict[str, Any]:
         },
         "hotkey_toggle_pause": config.hotkey_toggle_pause,
         "auto_pause_on_blocked_keyword": config.auto_pause_on_blocked_keyword,
+        "allow_process_cwd_scope": config.allow_process_cwd_scope,
+        "click_strategy": config.click_strategy.value,
+        "respect_active_mouse": config.respect_active_mouse,
+        "mouse_idle_guard_ms": config.mouse_idle_guard_ms,
+        "restore_cursor_after_click": config.restore_cursor_after_click,
+        "human_like_click": config.human_like_click,
+        "click_move_duration_ms": config.click_move_duration_ms,
+        "show_floating_hud": config.show_floating_hud,
     }
 
 
@@ -113,6 +120,12 @@ def config_from_dict(data: dict[str, Any]) -> GuardConfig:
     except ValueError:
         safe_mode = SafeMode.ASK_BEFORE_CLICKING
 
+    strategy_str = str(data.get("click_strategy", ClickStrategy.UIA_NO_MOUSE_FIRST.value))
+    try:
+        click_strategy = ClickStrategy(strategy_str)
+    except ValueError:
+        click_strategy = ClickStrategy.UIA_NO_MOUSE_FIRST
+
     raw_folders = [str(item) for item in data.get("allowed_folders", []) if str(item).strip()]
     normalized_folders: list[str] = []
     for folder in raw_folders:
@@ -121,8 +134,6 @@ def config_from_dict(data: dict[str, Any]) -> GuardConfig:
             if norm not in normalized_folders:
                 normalized_folders.append(norm)
         except ValueError:
-            # Skip invalid paths safely instead of crashing startup,
-            # leaving empty/strict defaults if none valid remain.
             continue
 
     return GuardConfig(
@@ -130,7 +141,7 @@ def config_from_dict(data: dict[str, Any]) -> GuardConfig:
         allowed_processes=[
             str(p).strip() for p in data.get("allowed_processes", []) if str(p).strip()
         ]
-        or ["devenv.exe", "Code.exe", "WindowsTerminal.exe"],
+        or ["devenv.exe", "Code.exe", "Cursor.exe", "WindowsTerminal.exe"],
         allowed_screen_region=region,
         allowed_button_texts=[
             str(b).strip() for b in data.get("allowed_button_texts", []) if str(b).strip()
@@ -144,12 +155,22 @@ def config_from_dict(data: dict[str, Any]) -> GuardConfig:
         or GuardConfig().blocked_keywords,
         safe_mode=safe_mode,
         dry_run=bool(data.get("dry_run", True)),
-        poll_interval_ms=max(150, min(10000, int(data.get("poll_interval_ms", 500)))),
+        poll_interval_ms=max(150, min(10000, int(data.get("poll_interval_ms", 450)))),
         rate_limit=rate_limit,
         hotkey_toggle_pause=str(data.get("hotkey_toggle_pause", "Ctrl+Alt+P")),
         auto_pause_on_blocked_keyword=bool(
             data.get("auto_pause_on_blocked_keyword", True)
         ),
+        allow_process_cwd_scope=bool(data.get("allow_process_cwd_scope", True)),
+        click_strategy=click_strategy,
+        respect_active_mouse=bool(data.get("respect_active_mouse", True)),
+        mouse_idle_guard_ms=max(200, min(10000, int(data.get("mouse_idle_guard_ms", 1200)))),
+        restore_cursor_after_click=bool(data.get("restore_cursor_after_click", True)),
+        human_like_click=bool(data.get("human_like_click", True)),
+        click_move_duration_ms=max(
+            0, min(800, int(data.get("click_move_duration_ms", 140)))
+        ),
+        show_floating_hud=bool(data.get("show_floating_hud", True)),
     )
 
 

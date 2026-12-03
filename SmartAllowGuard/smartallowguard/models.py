@@ -17,6 +17,11 @@ class DecisionOutcome(str, Enum):
     DRY_RUN_MATCH = "DRY_RUN_MATCH"
 
 
+class ClickStrategy(str, Enum):
+    UIA_NO_MOUSE_FIRST = "uia_no_mouse_first"
+    HUMAN_MOUSE_WHEN_IDLE = "human_mouse_when_idle"
+
+
 @dataclass(frozen=True)
 class ScreenRegion:
     enabled: bool = True
@@ -94,6 +99,7 @@ class GuardConfig:
         default_factory=lambda: [
             "devenv.exe",
             "Code.exe",
+            "Cursor.exe",
             "WindowsTerminal.exe",
         ]
     )
@@ -123,10 +129,18 @@ class GuardConfig:
     )
     safe_mode: SafeMode = SafeMode.ASK_BEFORE_CLICKING
     dry_run: bool = True
-    poll_interval_ms: int = 500
+    poll_interval_ms: int = 450
     rate_limit: RateLimitConfig = field(default_factory=RateLimitConfig)
     hotkey_toggle_pause: str = "Ctrl+Alt+P"
     auto_pause_on_blocked_keyword: bool = True
+    allow_process_cwd_scope: bool = True
+    click_strategy: ClickStrategy = ClickStrategy.UIA_NO_MOUSE_FIRST
+    respect_active_mouse: bool = True
+    mouse_idle_guard_ms: int = 1200
+    restore_cursor_after_click: bool = True
+    human_like_click: bool = True
+    click_move_duration_ms: int = 140
+    show_floating_hud: bool = True
 
 
 @dataclass(frozen=True)
@@ -134,6 +148,7 @@ class DetectedButton:
     text: str
     rect: Rect
     automation_id: str = ""
+    runtime_id: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -147,6 +162,7 @@ class DialogContext:
     dialog_bounds: Rect
     candidate_buttons: tuple[DetectedButton, ...] = ()
     fingerprint: str = ""
+    process_cwd: str = ""
 
 
 @dataclass(frozen=True)

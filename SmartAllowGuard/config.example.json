@@ -5,6 +5,7 @@
   "allowed_processes": [
     "devenv.exe",
     "Code.exe",
+    "Cursor.exe",
     "WindowsTerminal.exe"
   ],
   "allowed_screen_region": {
@@ -40,12 +41,20 @@
   ],
   "safe_mode": "ask_before_clicking",
   "dry_run": true,
-  "poll_interval_ms": 500,
+  "poll_interval_ms": 450,
   "rate_limit": {
     "min_cooldown_seconds": 3.0,
     "max_clicks_per_minute": 6,
     "same_dialog_cooldown_seconds": 15.0
   },
   "hotkey_toggle_pause": "Ctrl+Alt+P",
-  "auto_pause_on_blocked_keyword": true
+  "auto_pause_on_blocked_keyword": true,
+  "allow_process_cwd_scope": true,
+  "click_strategy": "uia_no_mouse_first",
+  "respect_active_mouse": true,
+  "mouse_idle_guard_ms": 1200,
+  "restore_cursor_after_click": true,
+  "human_like_click": true,
+  "click_move_duration_ms": 140,
+  "show_floating_hud": true
 }

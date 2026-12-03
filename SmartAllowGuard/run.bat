@@ -13,13 +13,19 @@ if errorlevel 1 (
 if not exist ".venv\Scripts\python.exe" (
     echo [SmartAllowGuard] Creating virtual environment...
     python -m venv .venv
-    if errorlevel 1 exit /b 1
+    if errorlevel 1 (
+        pause
+        exit /b 1
+    )
 )
 
 echo [SmartAllowGuard] Installing/verifying dependencies...
 ".venv\Scripts\python.exe" -m pip install --quiet --upgrade pip
 ".venv\Scripts\python.exe" -m pip install --quiet -r requirements.txt
-if errorlevel 1 exit /b 1
+if errorlevel 1 (
+    pause
+    exit /b 1
+)
 
 if not exist "config.json" (
     if exist "config.example.json" (
@@ -28,6 +34,10 @@ if not exist "config.json" (
     )
 )
 
-echo [SmartAllowGuard] Launching desktop guard...
+echo [SmartAllowGuard] Launching floating HUD and desktop console...
 ".venv\Scripts\python.exe" -m smartallowguard
+if errorlevel 1 (
+    echo [ERROR] SmartAllowGuard exited with an error.
+    pause
+)
 endlocal

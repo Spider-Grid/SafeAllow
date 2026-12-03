@@ -1,8 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Download,
   Filter,
+  Monitor,
+  MousePointer,
   Play,
   RotateCcw,
   ShieldAlert,
@@ -23,6 +25,11 @@ interface GuardSimulatorProps {
   config: GuardConfig;
   guardActive: boolean;
   emergencyStopped: boolean;
+  userMouseOnScreen2: boolean;
+  onToggleUserMouseScreen2: (active: boolean) => void;
+  onToggleGuard: () => void;
+  onEmergencyStop: () => void;
+  onOpenSettings: () => void;
   logEntries: ActivityLogEntry[];
   lastDecision: EvaluationDecision | null;
   onEvaluateContext: (ctx: DialogContext) => void;
@@ -60,6 +67,11 @@ export const GuardSimulator: React.FC<GuardSimulatorProps> = ({
   config,
   guardActive,
   emergencyStopped,
+  userMouseOnScreen2,
+  onToggleUserMouseScreen2,
+  onToggleGuard,
+  onEmergencyStop,
+  onOpenSettings,
   logEntries,
   lastDecision,
   onEvaluateContext,
@@ -78,6 +90,15 @@ export const GuardSimulator: React.FC<GuardSimulatorProps> = ({
   const [logFilter, setLogFilter] = useState<'ALL' | DecisionOutcome>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
+  // Draggable Floating HUD position (% inside virtual monitor)
+  const monitorRef = useRef<HTMLDivElement | null>(null);
+  const [hudPos, setHudPos] = useState<{ xPct: number; yPct: number }>({ xPct: 50, yPct: 4 });
+  const dragStateRef = useRef<{ dragging: boolean; offsetX: number; offsetY: number }>({
+    dragging: false,
+    offsetX: 0,
+    offsetY: 0,
+  });
+
   const handleSelectPreset = (presetId: string) => {
     const found = DIALOG_PRESETS.find((p) => p.id === presetId);
     if (!found) return;
@@ -94,6 +115,7 @@ export const GuardSimulator: React.FC<GuardSimulatorProps> = ({
   };
 
   const currentContext: DialogContext = useMemo(() => {
+    const presetCwd = DIALOG_PRESETS.find((p) => p.id === selectedPresetId)?.context.process_cwd;
     const btnRect = {
       left: buttonCenterX - 48,
       top: buttonCenterY - 18,
@@ -115,6 +137,7 @@ export const GuardSimulator: React.FC<GuardSimulatorProps> = ({
       dialog_bounds: dlgBounds,
       candidate_buttons: [{ text: buttonText.trim(), rect: btnRect }],
       fingerprint: `sim_${selectedPresetId}_${processName}_${buttonText}_${buttonCenterX}_${buttonCenterY}`,
+      process_cwd: presetCwd,
     };
   }, [selectedPresetId, processName, dialogTitle, promptText, buttonText, buttonCenterX, buttonCenterY]);
 
@@ -161,7 +184,6 @@ export const GuardSimulator: React.FC<GuardSimulatorProps> = ({
     URL.revokeObjectURL(url);
   };
 
-  // Virtual 1920x1080 desktop coordinate scaling (%)
   const region = config.allowed_screen_region;
   const pctX = (v: number) => `${Math.max(0, Math.min(100, (v / 1920) * 100))}%`;
   const pctY = (v: number) => `${Math.max(0, Math.min(100, (v / 1080) * 100))}%`;
@@ -173,11 +195,46 @@ export const GuardSimulator: React.FC<GuardSimulatorProps> = ({
       currentContext.candidate_buttons[0].rect.right <= region.x + region.width &&
       currentContext.candidate_buttons[0].rect.bottom <= region.y + region.height);
 
+  const handleHudPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    const rect = monitorRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    dragStateRef.current = {
+      dragging: true,
+      offsetX: e.clientX - (rect.left + (hudPos.xPct / 100) * rect.width),
+      offsetY: e.clientY - (rect.top + (hudPos.yPct / 100) * rect.height),
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handleHudPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragStateRef.current.dragging) return;
+    const rect = monitorRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const xPct = Math.max(2, Math.min(54, ((e.clientX - dragStateRef.current.offsetX - rect.left) / rect.width) * 100));
+    const yPct = Math.max(2, Math.min(78, ((e.clientY - dragStateRef.current.offsetY - rect.top) / rect.height) * 100));
+    setHudPos({ xPct, yPct });
+  };
+
+  const handleHudPointerUp = () => {
+    dragStateRef.current.dragging = false;
+  };
+
+  const hudStatusLabel = emergencyStopped
+    ? 'STOPPED'
+    : guardActive
+      ? 'ACTIVE'
+      : 'PAUSED';
+  const hudStatusColor = emergencyStopped
+    ? 'text-red-400'
+    : guardActive
+      ? 'text-emerald-400'
+      : 'text-amber-300';
+
   return (
     <div className="space-y-6">
-      {/* Top Split: Scenario Builder + Virtual Desktop Region Inspector */}
+      {/* Top Split: Scenario Builder + Virtual Desktop Region & Floating HUD Inspector */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
-        {/* Left: Dialog Scenario Editor */}
         <div className="xl:col-span-5 bg-white border border-slate-200 rounded-lg p-5 flex flex-col justify-between">
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-3">
@@ -186,7 +243,7 @@ export const GuardSimulator: React.FC<GuardSimulatorProps> = ({
                   Simulated Dialog Prompt
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Test how the 5-stage deterministic guard handles real prompts.
+                  Test real-PC scenarios including multi-monitor mouse safety.
                 </p>
               </div>
               <button
@@ -297,15 +354,27 @@ export const GuardSimulator: React.FC<GuardSimulatorProps> = ({
                 />
               </div>
             </div>
+
+            {/* Multi-Screen / Active Mouse Simulation Toggle */}
+            <div className="p-3 rounded-md border border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-xs text-slate-700">
+                <Monitor className="w-4 h-4 text-slate-500 shrink-0" />
+                <span>Simulate user actively moving mouse on Screen 2</span>
+              </div>
+              <input
+                type="checkbox"
+                checked={userMouseOnScreen2}
+                onChange={(e) => onToggleUserMouseScreen2(e.target.checked)}
+                className="rounded border-slate-300 text-slate-900 focus:ring-slate-900 cursor-pointer"
+              />
+            </div>
           </div>
 
           <div className="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between gap-3">
             <span className="text-xs text-slate-500">
-              {emergencyStopped
-                ? 'Emergency stop active — resume guard to run.'
-                : !guardActive
-                  ? 'Guard paused — click still evaluates in manual test.'
-                  : 'Guard monitoring active'}
+              {config.click_strategy === 'uia_no_mouse_first'
+                ? 'UIA zero-mouse invoke first'
+                : 'Human mouse when idle'}
             </span>
             <button
               type="button"
@@ -314,23 +383,20 @@ export const GuardSimulator: React.FC<GuardSimulatorProps> = ({
               className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed rounded-md transition-colors whitespace-nowrap shrink-0"
             >
               <Play className="w-4 h-4" />
-              Inspect & Evaluate
+              Inspect &amp; Evaluate
             </button>
           </div>
         </div>
 
-        {/* Right: Virtual Monitor + 5-Stage Rule Breakdown */}
+        {/* Right: Virtual Monitor with Floating HUD + 5-Stage Rule Breakdown */}
         <div className="xl:col-span-7 bg-white border border-slate-200 rounded-lg p-5 flex flex-col gap-5">
           <div className="flex items-center justify-between gap-4">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
-                Screen Region & Deterministic Rule Inspector
+                Desktop Floating HUD &amp; Screen Region Preview
               </h2>
               <p className="text-xs text-slate-500 mt-0.5 font-mono tabular-nums">
-                1920×1080 Virtual Monitor · Allowed Region:{' '}
-                {region.enabled
-                  ? `(${region.x}, ${region.y}) ${region.width}×${region.height}`
-                  : 'Disabled'}
+                Drag the floating bar below · Click Settings on the HUD to open Policy &amp; Config
               </p>
             </div>
             <span
@@ -343,8 +409,10 @@ export const GuardSimulator: React.FC<GuardSimulatorProps> = ({
           </div>
 
           {/* Virtual Monitor Canvas */}
-          <div className="relative w-full aspect-[16/9] bg-slate-950 rounded-md border border-slate-800 overflow-hidden select-none">
-            {/* Subtle monitor grid */}
+          <div
+            ref={monitorRef}
+            className="relative w-full aspect-[16/9] bg-slate-950 rounded-md border border-slate-800 overflow-hidden select-none"
+          >
             <div
               className="absolute inset-0 opacity-15"
               style={{
@@ -353,6 +421,14 @@ export const GuardSimulator: React.FC<GuardSimulatorProps> = ({
                 backgroundSize: '48px 48px',
               }}
             />
+
+            {/* Screen 2 Indicator when user mouse is active on another monitor */}
+            {userMouseOnScreen2 && (
+              <div className="absolute bottom-3 left-3 z-10 inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-900/95 border border-sky-500/50 text-[11px] font-mono text-sky-300">
+                <MousePointer className="w-3 h-3" />
+                User mouse active on Screen 2 (other app)
+              </div>
+            )}
 
             {/* Allowed Screen Region Overlay */}
             {region.enabled && (
@@ -397,6 +473,12 @@ export const GuardSimulator: React.FC<GuardSimulatorProps> = ({
               <div className="flex justify-end">
                 <span
                   className={`px-2.5 py-1 text-[11px] font-medium rounded border ${
+                    lastDecision &&
+                    (lastDecision.outcome === 'ALLOWED' ||
+                      lastDecision.outcome === 'DRY_RUN_MATCH')
+                      ? 'ring-2 ring-sky-400 ring-offset-1'
+                      : ''
+                  } ${
                     btnInRegion
                       ? 'bg-slate-900 text-white border-slate-900'
                       : 'bg-red-600 text-white border-red-700'
@@ -406,6 +488,56 @@ export const GuardSimulator: React.FC<GuardSimulatorProps> = ({
                 </span>
               </div>
             </div>
+
+            {/* Draggable Always-On-Top Floating HUD Simulation */}
+            {config.show_floating_hud && (
+              <div
+                onPointerDown={handleHudPointerDown}
+                onPointerMove={handleHudPointerMove}
+                onPointerUp={handleHudPointerUp}
+                style={{ left: `${hudPos.xPct}%`, top: `${hudPos.yPct}%` }}
+                className="absolute z-20 w-[44%] min-w-[260px] bg-slate-900/95 border border-slate-700 rounded-lg px-3 py-2 shadow-xl cursor-grab active:cursor-grabbing"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-[11px] font-semibold text-white truncate">
+                      SmartAllowGuard
+                    </span>
+                    <span className={`text-[10px] font-mono font-bold ${hudStatusColor}`}>
+                      {hudStatusLabel}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={onToggleGuard}
+                      className="px-2 py-0.5 text-[10px] font-semibold text-white bg-slate-800 hover:bg-slate-700 rounded"
+                    >
+                      {guardActive ? 'Pause' : 'Start'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onEmergencyStop}
+                      className="px-2 py-0.5 text-[10px] font-semibold text-white bg-red-600 hover:bg-red-700 rounded"
+                    >
+                      Stop
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onOpenSettings}
+                      className="px-2 py-0.5 text-[10px] font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded"
+                    >
+                      Settings
+                    </button>
+                  </div>
+                </div>
+                <div className="text-[10px] text-slate-400 truncate mt-1 font-mono">
+                  {logEntries[0]
+                    ? `${logEntries[0].outcome} · ${logEntries[0].process_name}`
+                    : 'Floating over all apps · Click Settings anytime'}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* 5-Stage Check Results */}
@@ -472,7 +604,6 @@ export const GuardSimulator: React.FC<GuardSimulatorProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Segmented Filter Control */}
             <div className="inline-flex items-center bg-slate-100 p-1 rounded-md">
               {(
                 [

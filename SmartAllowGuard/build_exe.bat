@@ -12,13 +12,19 @@ if errorlevel 1 (
 if not exist ".venv\Scripts\python.exe" (
     echo [SmartAllowGuard] Creating virtual environment...
     python -m venv .venv
-    if errorlevel 1 exit /b 1
+    if errorlevel 1 (
+        pause
+        exit /b 1
+    )
 )
 
 echo [SmartAllowGuard] Installing dependencies and PyInstaller...
 ".venv\Scripts\python.exe" -m pip install --quiet --upgrade pip
 ".venv\Scripts\python.exe" -m pip install --quiet -r requirements.txt
-if errorlevel 1 exit /b 1
+if errorlevel 1 (
+    pause
+    exit /b 1
+)
 
 echo [SmartAllowGuard] Running safety policy unit tests...
 ".venv\Scripts\python.exe" -m unittest discover -s tests -v
@@ -28,18 +34,8 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [SmartAllowGuard] Building standalone SmartAllowGuard.exe...
-".venv\Scripts\pyinstaller.exe" ^
-    --noconfirm ^
-    --clean ^
-    --onefile ^
-    --windowed ^
-    --name SmartAllowGuard ^
-    --hidden-import comtypes ^
-    --hidden-import uiautomation ^
-    --hidden-import psutil ^
-    smartallowguard\__main__.py
-
+echo [SmartAllowGuard] Building standalone SmartAllowGuard.exe via SmartAllowGuard.spec...
+".venv\Scripts\pyinstaller.exe" --noconfirm --clean SmartAllowGuard.spec
 if errorlevel 1 (
     echo [ERROR] PyInstaller build failed.
     pause
@@ -51,7 +47,8 @@ if exist "config.example.json" (
 )
 
 echo.
-echo [SUCCESS] Build complete: dist\SmartAllowGuard.exe
-echo Copy dist\SmartAllowGuard.exe and config.example.json (renamed to config.json) anywhere to run.
+echo [SUCCESS] Standalone EXE built: dist\SmartAllowGuard.exe
+echo Run dist\SmartAllowGuard.exe directly (with config.json beside it),
+echo OR compile installer\SmartAllowGuard.iss with Inno Setup for a Setup Wizard .exe.
 pause
 endlocal
