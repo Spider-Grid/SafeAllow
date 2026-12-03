@@ -2,7 +2,17 @@
 
 @layer base {
   :root {
+    color-scheme: light;
     font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    background-color: #f4f7fb;
+    color: #0f172a;
+  }
+
+  body {
+    background-color: #f4f7fb;
+    color: #0f172a;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   code,

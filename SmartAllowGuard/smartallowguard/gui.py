@@ -90,7 +90,7 @@ def _enumerate_monitors(fallback_w: int, fallback_h: int) -> list[Rect]:
     return monitors or [Rect(0, 0, fallback_w, fallback_h)]
 
 
-def _draw_2d_shield_badge(canvas: tk.Canvas, size: int = 24, accent: str = "#38bdf8") -> None:
+def _draw_2d_shield_badge(canvas: tk.Canvas, size: int = 24, accent: str = "#2563eb") -> None:
     """Draw a crisp 2D layered vector shield mark directly on a Canvas."""
     canvas.delete("all")
     s = size
@@ -111,8 +111,8 @@ def _draw_2d_shield_badge(canvas: tk.Canvas, size: int = 24, accent: str = "#38b
         s * 0.27, s * 0.60,
         s * 0.22, s * 0.28,
     ]
-    canvas.create_polygon(outer, fill="#1e293b", outline=accent, width=1.6, smooth=False)
-    canvas.create_polygon(inner, fill="#0f172a", outline="#334155", width=1.0, smooth=False)
+    canvas.create_polygon(outer, fill="#eff6ff", outline=accent, width=1.6, smooth=False)
+    canvas.create_polygon(inner, fill="#ffffff", outline="#cbd5e1", width=1.0, smooth=False)
     canvas.create_line(
         s * 0.35, s * 0.51,
         s * 0.47, s * 0.63,
@@ -280,13 +280,13 @@ class FloatingHudWindow(ctk.CTkToplevel):
         x = max(16, sw - w - 24)
         y = 20
         self.geometry(f"{w}x{h}+{x}+{y}")
-        self.configure(fg_color="#0b1120")
+        self.configure(fg_color="#ffffff")
 
         outer = ctk.CTkFrame(
             self,
-            fg_color="#0b1120",
+            fg_color="#ffffff",
             border_width=1,
-            border_color="#334155",
+            border_color="#cbd5e1",
             corner_radius=12,
         )
         outer.pack(fill=tk.BOTH, expand=True, padx=1, pady=1)
@@ -295,16 +295,16 @@ class FloatingHudWindow(ctk.CTkToplevel):
         top_row.pack(fill=tk.X, padx=12, pady=(10, 4))
 
         self.shield_canvas = tk.Canvas(
-            top_row, width=22, height=22, bg="#0b1120", highlightthickness=0
+            top_row, width=22, height=22, bg="#ffffff", highlightthickness=0
         )
         self.shield_canvas.pack(side=tk.LEFT, padx=(0, 8))
-        _draw_2d_shield_badge(self.shield_canvas, size=22, accent="#fbbf24")
+        _draw_2d_shield_badge(self.shield_canvas, size=22, accent="#d97706")
 
         self.drag_lbl = ctk.CTkLabel(
             top_row,
             text="SmartAllowGuard",
             font=ctk.CTkFont(family="Segoe UI", size=12, weight="bold"),
-            text_color="#f8fafc",
+            text_color="#0f172a",
             cursor="fleur",
         )
         self.drag_lbl.pack(side=tk.LEFT)
@@ -313,7 +313,7 @@ class FloatingHudWindow(ctk.CTkToplevel):
             top_row,
             text="PAUSED · DRY-RUN",
             font=ctk.CTkFont(family="Consolas", size=11, weight="bold"),
-            text_color="#fbbf24",
+            text_color="#d97706",
         )
         self.status_lbl.pack(side=tk.LEFT, padx=(10, 0))
 
@@ -326,10 +326,11 @@ class FloatingHudWindow(ctk.CTkToplevel):
             width=64,
             height=28,
             corner_radius=6,
-            fg_color="#1e293b",
+            fg_color="#f1f5f9",
             border_width=1,
-            border_color="#334155",
-            hover_color="#334155",
+            border_color="#cbd5e1",
+            text_color="#0f172a",
+            hover_color="#e2e8f0",
             font=ctk.CTkFont(size=11, weight="bold"),
             command=self._on_toggle_guard,
         )
@@ -343,6 +344,7 @@ class FloatingHudWindow(ctk.CTkToplevel):
             corner_radius=6,
             fg_color="#dc2626",
             hover_color="#b91c1c",
+            text_color="#ffffff",
             font=ctk.CTkFont(size=11, weight="bold"),
             command=self._on_emergency_stop,
         )
@@ -354,21 +356,22 @@ class FloatingHudWindow(ctk.CTkToplevel):
             width=74,
             height=28,
             corner_radius=6,
-            fg_color="#0284c7",
-            hover_color="#0369a1",
+            fg_color="#2563eb",
+            hover_color="#1d4ed8",
+            text_color="#ffffff",
             font=ctk.CTkFont(size=11, weight="bold"),
             command=self._on_open_settings,
         )
         self.btn_settings.pack(side=tk.LEFT)
 
-        footer_bar = ctk.CTkFrame(outer, fg_color="#111827", corner_radius=6)
+        footer_bar = ctk.CTkFrame(outer, fg_color="#f1f5f9", corner_radius=6)
         footer_bar.pack(fill=tk.X, padx=12, pady=(2, 8))
 
         self.last_event_lbl = ctk.CTkLabel(
             footer_bar,
             text="Ready · Click Settings anytime · Non-intrusive mouse guard",
             font=ctk.CTkFont(family="Consolas", size=10),
-            text_color="#94a3b8",
+            text_color="#475569",
             anchor="w",
         )
         self.last_event_lbl.pack(fill=tk.X, padx=8, pady=3)
@@ -407,17 +410,17 @@ class FloatingHudWindow(ctk.CTkToplevel):
     def update_state(self, is_running: bool, emergency_stopped: bool, dry_run: bool) -> None:
         mode = "DRY-RUN" if dry_run else "LIVE"
         if emergency_stopped:
-            self.status_lbl.configure(text=f"STOPPED · {mode}", text_color="#f87171")
+            self.status_lbl.configure(text=f"STOPPED · {mode}", text_color="#dc2626")
             self.btn_toggle.configure(text="Resume")
-            _draw_2d_shield_badge(self.shield_canvas, size=22, accent="#f87171")
+            _draw_2d_shield_badge(self.shield_canvas, size=22, accent="#dc2626")
         elif is_running:
-            self.status_lbl.configure(text=f"ACTIVE · {mode}", text_color="#4ade80")
+            self.status_lbl.configure(text=f"ACTIVE · {mode}", text_color="#16a34a")
             self.btn_toggle.configure(text="Pause")
-            _draw_2d_shield_badge(self.shield_canvas, size=22, accent="#4ade80")
+            _draw_2d_shield_badge(self.shield_canvas, size=22, accent="#16a34a")
         else:
-            self.status_lbl.configure(text=f"PAUSED · {mode}", text_color="#fbbf24")
+            self.status_lbl.configure(text=f"PAUSED · {mode}", text_color="#d97706")
             self.btn_toggle.configure(text="Start")
-            _draw_2d_shield_badge(self.shield_canvas, size=22, accent="#fbbf24")
+            _draw_2d_shield_badge(self.shield_canvas, size=22, accent="#d97706")
 
     def set_last_event(self, text: str) -> None:
         trimmed = text if len(text) <= 66 else text[:63] + "..."
@@ -472,24 +475,26 @@ class SmartAllowGuardApp:
         self.root.grid_columnconfigure(1, weight=1)
         self.root.grid_rowconfigure(0, weight=1)
 
-        # Left Sidebar — Precision Carbon Console
-        sidebar = ctk.CTkFrame(self.root, width=262, corner_radius=0, fg_color="#0b1120")
+        # Left Sidebar — Clean Light Windows 2D Control Panel
+        sidebar = ctk.CTkFrame(
+            self.root, width=262, corner_radius=0, fg_color="#ffffff", border_width=1, border_color="#e2e8f0"
+        )
         sidebar.grid(row=0, column=0, sticky="nsew")
         sidebar.grid_propagate(False)
 
         brand_row = ctk.CTkFrame(sidebar, fg_color="transparent")
         brand_row.pack(fill=tk.X, padx=18, pady=(20, 4))
         self.sidebar_shield = tk.Canvas(
-            brand_row, width=28, height=28, bg="#0b1120", highlightthickness=0
+            brand_row, width=28, height=28, bg="#ffffff", highlightthickness=0
         )
         self.sidebar_shield.pack(side=tk.LEFT, padx=(0, 10))
-        _draw_2d_shield_badge(self.sidebar_shield, size=28, accent="#fbbf24")
+        _draw_2d_shield_badge(self.sidebar_shield, size=28, accent="#2563eb")
 
         ctk.CTkLabel(
             brand_row,
             text="SmartAllowGuard",
             font=ctk.CTkFont(family="Segoe UI", size=17, weight="bold"),
-            text_color="#f8fafc",
+            text_color="#0f172a",
         ).pack(side=tk.LEFT)
 
         self.status_var = tk.StringVar(value="PAUSED · DRY-RUN")
@@ -497,7 +502,7 @@ class SmartAllowGuardApp:
             sidebar,
             textvariable=self.status_var,
             font=ctk.CTkFont(family="Consolas", size=11, weight="bold"),
-            text_color="#fbbf24",
+            text_color="#d97706",
         )
         self.status_label.pack(anchor="w", padx=20, pady=(2, 16))
 
@@ -515,23 +520,24 @@ class SmartAllowGuardApp:
                 height=38,
                 corner_radius=8,
                 fg_color="transparent",
-                hover_color="#1e293b",
-                text_color="#cbd5e1",
+                hover_color="#f1f5f9",
+                text_color="#475569",
                 font=ctk.CTkFont(size=13, weight="bold"),
                 command=lambda k=key: self._switch_page(k),
             )
             btn.pack(fill=tk.X, padx=14, pady=3)
             self.nav_buttons[key] = btn
 
-        ctk.CTkFrame(sidebar, height=1, fg_color="#1e293b").pack(fill=tk.X, padx=16, pady=14)
+        ctk.CTkFrame(sidebar, height=1, fg_color="#e2e8f0").pack(fill=tk.X, padx=16, pady=14)
 
         self.btn_toggle = ctk.CTkButton(
             sidebar,
             text="Start Guard",
             height=40,
             corner_radius=8,
-            fg_color="#0284c7",
-            hover_color="#0369a1",
+            fg_color="#2563eb",
+            hover_color="#1d4ed8",
+            text_color="#ffffff",
             font=ctk.CTkFont(size=13, weight="bold"),
             command=self.toggle_guard,
         )
@@ -544,6 +550,7 @@ class SmartAllowGuardApp:
             corner_radius=8,
             fg_color="#dc2626",
             hover_color="#b91c1c",
+            text_color="#ffffff",
             font=ctk.CTkFont(size=12, weight="bold"),
             command=self.emergency_stop,
         )
@@ -554,10 +561,11 @@ class SmartAllowGuardApp:
             text="Simulate Prompt",
             height=34,
             corner_radius=8,
-            fg_color="#1e293b",
+            fg_color="#f8fafc",
             border_width=1,
-            border_color="#334155",
-            hover_color="#334155",
+            border_color="#cbd5e1",
+            text_color="#0f172a",
+            hover_color="#e2e8f0",
             command=self.open_simulator_dialog,
         ).pack(fill=tk.X, padx=16, pady=(0, 8))
 
@@ -566,10 +574,11 @@ class SmartAllowGuardApp:
             text="Save Config",
             height=34,
             corner_radius=8,
-            fg_color="#1e293b",
+            fg_color="#f8fafc",
             border_width=1,
-            border_color="#334155",
-            hover_color="#334155",
+            border_color="#cbd5e1",
+            text_color="#0f172a",
+            hover_color="#e2e8f0",
             command=self.save_config_from_ui,
         ).pack(fill=tk.X, padx=16, pady=(0, 14))
 
@@ -578,7 +587,7 @@ class SmartAllowGuardApp:
             sidebar,
             text="Safe Mode",
             font=ctk.CTkFont(size=12, weight="bold"),
-            text_color="#94a3b8",
+            text_color="#475569",
         ).pack(anchor="w", padx=18, pady=(4, 4))
 
         ctk.CTkRadioButton(
@@ -586,7 +595,7 @@ class SmartAllowGuardApp:
             text="Ask Before Clicking",
             value=SafeMode.ASK_BEFORE_CLICKING.value,
             variable=self.safe_mode_var,
-            text_color="#e2e8f0",
+            text_color="#0f172a",
             command=self._on_mode_changed,
         ).pack(anchor="w", padx=18, pady=3)
 
@@ -595,7 +604,7 @@ class SmartAllowGuardApp:
             text="Auto-Allow Matching",
             value=SafeMode.AUTO_ALLOW_MATCHING.value,
             variable=self.safe_mode_var,
-            text_color="#e2e8f0",
+            text_color="#0f172a",
             command=self._on_mode_changed,
         ).pack(anchor="w", padx=18, pady=3)
 
@@ -604,7 +613,7 @@ class SmartAllowGuardApp:
             sidebar,
             text="Dry-Run (Simulate only)",
             variable=self.dry_run_var,
-            text_color="#e2e8f0",
+            text_color="#0f172a",
             command=self._on_mode_changed,
         ).pack(anchor="w", padx=18, pady=(10, 4))
 
@@ -613,7 +622,7 @@ class SmartAllowGuardApp:
             sidebar,
             text="Floating On-Screen HUD",
             variable=self.show_hud_var,
-            text_color="#e2e8f0",
+            text_color="#0f172a",
             command=self._on_toggle_hud_visibility,
         ).pack(anchor="w", padx=18, pady=(4, 12))
 
@@ -624,14 +633,14 @@ class SmartAllowGuardApp:
             corner_radius=6,
             fg_color="transparent",
             border_width=1,
-            border_color="#334155",
-            hover_color="#1e293b",
-            text_color="#94a3b8",
+            border_color="#cbd5e1",
+            hover_color="#f1f5f9",
+            text_color="#475569",
             command=self.quit_app,
         ).pack(side=tk.BOTTOM, fill=tk.X, padx=16, pady=16)
 
-        # Right Content Area
-        self.content_area = ctk.CTkFrame(self.root, corner_radius=0, fg_color="#f1f5f9")
+        # Right Content Area — Crisp Daylight 2D Workspace
+        self.content_area = ctk.CTkFrame(self.root, corner_radius=0, fg_color="#f4f7fb")
         self.content_area.grid(row=0, column=1, sticky="nsew")
         self.content_area.grid_rowconfigure(0, weight=1)
         self.content_area.grid_columnconfigure(0, weight=1)
@@ -651,9 +660,9 @@ class SmartAllowGuardApp:
                 frame.grid_forget()
         for key, btn in self.nav_buttons.items():
             if key == page_key:
-                btn.configure(fg_color="#1e293b", text_color="#ffffff")
+                btn.configure(fg_color="#eff6ff", text_color="#1d4ed8")
             else:
-                btn.configure(fg_color="transparent", text_color="#cbd5e1")
+                btn.configure(fg_color="transparent", text_color="#475569")
 
     def _build_log_page(self) -> None:
         page = ctk.CTkFrame(self.content_area, fg_color="transparent")
@@ -683,8 +692,10 @@ class SmartAllowGuardApp:
             text="Export CSV",
             width=104,
             height=34,
-            fg_color="#0f172a",
-            hover_color="#1e293b",
+            fg_color="#2563eb",
+            hover_color="#1d4ed8",
+            text_color="#ffffff",
+            font=ctk.CTkFont(size=12, weight="bold"),
             command=self.export_log_csv,
         ).pack(side=tk.RIGHT, padx=(6, 0))
         ctk.CTkButton(
@@ -696,9 +707,16 @@ class SmartAllowGuardApp:
             border_width=1,
             border_color="#cbd5e1",
             text_color="#0f172a",
-            hover_color="#e2e8f0",
+            hover_color="#f1f5f9",
             command=self.clear_log,
         ).pack(side=tk.RIGHT)
+
+        # 2D Visual 5-Stage Pipeline Strip
+        self.pipeline_canvas = tk.Canvas(
+            page, height=58, bg="#ffffff", highlightthickness=1, highlightbackground="#cbd5e1"
+        )
+        self.pipeline_canvas.pack(fill=tk.X, pady=(0, 12))
+        self.pipeline_canvas.bind("<Configure>", lambda _e: self._draw_pipeline_strip([]))
 
         table_card = ctk.CTkFrame(
             page, fg_color="#ffffff", border_width=1, border_color="#cbd5e1", corner_radius=10
@@ -715,13 +733,20 @@ class SmartAllowGuardApp:
             background="#ffffff",
             foreground="#0f172a",
             fieldbackground="#ffffff",
+            bordercolor="#e2e8f0",
             rowheight=32,
             font=("Segoe UI", 10),
+        )
+        style.map(
+            "Guard.Treeview",
+            background=[("selected", "#eff6ff")],
+            foreground=[("selected", "#1d4ed8")],
         )
         style.configure(
             "Guard.Treeview.Heading",
             background="#f8fafc",
-            foreground="#334155",
+            foreground="#475569",
+            relief="flat",
             font=("Segoe UI", 10, "bold"),
         )
 
@@ -742,9 +767,9 @@ class SmartAllowGuardApp:
         self.log_tree.column("reason", width=460, stretch=True)
 
         self.log_tree.tag_configure("ALLOWED", foreground="#15803d")
-        self.log_tree.tag_configure("DRY_RUN_MATCH", foreground="#0369a1")
+        self.log_tree.tag_configure("DRY_RUN_MATCH", foreground="#1d4ed8")
         self.log_tree.tag_configure("ASK_USER", foreground="#b45309")
-        self.log_tree.tag_configure("BLOCKED", foreground="#b91c1c")
+        self.log_tree.tag_configure("BLOCKED", foreground="#dc2626")
         self.log_tree.bind("<<TreeviewSelect>>", self._on_select_log_row)
 
         scroll_y = ttk.Scrollbar(table_card, orient=tk.VERTICAL, command=self.log_tree.yview)
@@ -765,15 +790,50 @@ class SmartAllowGuardApp:
         ).pack(anchor="w", padx=14, pady=(10, 4))
         self.inspector_box = ctk.CTkTextbox(
             inspector_card,
-            height=115,
+            height=110,
             font=ctk.CTkFont(family="Consolas", size=11),
-            fg_color="#0f172a",
-            text_color="#e2e8f0",
+            fg_color="#f8fafc",
+            text_color="#0f172a",
+            border_width=1,
+            border_color="#cbd5e1",
             corner_radius=6,
         )
         self.inspector_box.pack(fill=tk.X, padx=14, pady=(0, 12))
         self.inspector_box.insert("1.0", "Select any log entry or run Simulate Prompt to inspect all 5 checks.")
         self.inspector_box.configure(state="disabled")
+
+    def _draw_pipeline_strip(self, checks) -> None:
+        if not hasattr(self, "pipeline_canvas") or not self.pipeline_canvas.winfo_exists():
+            return
+        c = self.pipeline_canvas
+        cw = max(560, c.winfo_width())
+        ch = max(54, c.winfo_height())
+        c.delete("all")
+        labels = ["1. Process", "2. Folder Scope", "3. Region Bounds", "4. Keyword Filter", "5. Rate Limit"]
+        gap = 12
+        pad_x = 12
+        node_w = (cw - pad_x * 2 - gap * 4) / 5.0
+        y1, y2 = 10, ch - 10
+        for idx, lbl in enumerate(labels):
+            x1 = pad_x + idx * (node_w + gap)
+            x2 = x1 + node_w
+            chk = checks[idx] if idx < len(checks) else None
+            if chk is None:
+                fill, outline, txt = "#f8fafc", "#cbd5e1", "#475569"
+            elif chk.passed:
+                fill, outline, txt = "#ecfdf5", "#16a34a", "#166534"
+            else:
+                fill, outline, txt = "#fef2f2", "#dc2626", "#991b1b"
+            c.create_rectangle(x1, y1, x2, y2, fill=fill, outline=outline, width=1.5)
+            c.create_text(
+                (x1 + x2) / 2.0,
+                (y1 + y2) / 2.0,
+                text=lbl,
+                fill=txt,
+                font=("Segoe UI", 9, "bold"),
+            )
+            if idx < 4:
+                c.create_line(x2, (y1 + y2) / 2.0, x2 + gap, (y1 + y2) / 2.0, fill="#cbd5e1", width=2)
 
     def _build_folders_page(self) -> None:
         page = ctk.CTkFrame(self.content_area, fg_color="transparent")
@@ -789,7 +849,7 @@ class SmartAllowGuardApp:
             page,
             text="Prompts outside these normalized folders or containing '..' path traversal are always blocked.",
             font=ctk.CTkFont(size=12),
-            text_color="#475569",
+            text_color="#64748b",
         ).pack(anchor="w", pady=(2, 12))
 
         card = ctk.CTkFrame(
@@ -806,24 +866,45 @@ class SmartAllowGuardApp:
             textvariable=self.folder_entry_var,
             placeholder_text=r"C:\Projects\MyApp",
             height=36,
+            fg_color="#f8fafc",
+            border_color="#cbd5e1",
+            text_color="#0f172a",
         ).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 8))
 
         ctk.CTkButton(
-            add_row, text="Add Folder", width=110, height=36, command=self._add_folder_from_entry
+            add_row,
+            text="Add Folder",
+            width=110,
+            height=36,
+            fg_color="#2563eb",
+            hover_color="#1d4ed8",
+            text_color="#ffffff",
+            command=self._add_folder_from_entry,
         ).pack(side=tk.LEFT, padx=(0, 6))
         ctk.CTkButton(
             add_row,
             text="Browse...",
             width=100,
             height=36,
-            fg_color="#e2e8f0",
+            fg_color="#f1f5f9",
+            border_width=1,
+            border_color="#cbd5e1",
             text_color="#0f172a",
-            hover_color="#cbd5e1",
+            hover_color="#e2e8f0",
             command=self._browse_folder,
         ).pack(side=tk.LEFT)
 
         self.folders_listbox = tk.Listbox(
-            card, font=("Consolas", 11), bd=1, relief=tk.SOLID, highlightthickness=0
+            card,
+            font=("Consolas", 11),
+            bg="#f8fafc",
+            fg="#0f172a",
+            selectbackground="#dbeafe",
+            selectforeground="#1d4ed8",
+            bd=1,
+            relief=tk.SOLID,
+            highlightthickness=1,
+            highlightbackground="#cbd5e1",
         )
         self.folders_listbox.pack(fill=tk.BOTH, expand=True, padx=16, pady=(0, 10))
 
@@ -842,9 +923,11 @@ class SmartAllowGuardApp:
         ctk.CTkButton(
             bottom,
             text="Remove Selected",
-            fg_color="#fee2e2",
-            text_color="#b91c1c",
-            hover_color="#fecaca",
+            fg_color="#fef2f2",
+            border_width=1,
+            border_color="#fecaca",
+            text_color="#dc2626",
+            hover_color="#fee2e2",
             command=self._remove_selected_folder,
         ).pack(side=tk.RIGHT)
 
@@ -868,23 +951,29 @@ class SmartAllowGuardApp:
         inner.pack(fill=tk.BOTH, expand=True, padx=16, pady=16)
 
         ctk.CTkLabel(
-            inner, text="Allowed Processes (one .exe per line):", text_color="#0f172a"
+            inner, text="Allowed Processes (one .exe per line):", text_color="#334155"
         ).pack(anchor="w")
-        self.processes_text = ctk.CTkTextbox(inner, height=95, font=ctk.CTkFont(family="Consolas", size=12))
+        self.processes_text = ctk.CTkTextbox(
+            inner, height=95, font=ctk.CTkFont(family="Consolas", size=12), fg_color="#f8fafc", text_color="#0f172a", border_width=1, border_color="#cbd5e1"
+        )
         self.processes_text.pack(fill=tk.X, pady=(4, 12))
 
         ctk.CTkLabel(
-            inner, text="Allowed Button Texts (one per line):", text_color="#0f172a"
+            inner, text="Allowed Button Texts (one per line):", text_color="#334155"
         ).pack(anchor="w")
-        self.buttons_text = ctk.CTkTextbox(inner, height=85, font=ctk.CTkFont(family="Consolas", size=12))
+        self.buttons_text = ctk.CTkTextbox(
+            inner, height=85, font=ctk.CTkFont(family="Consolas", size=12), fg_color="#f8fafc", text_color="#0f172a", border_width=1, border_color="#cbd5e1"
+        )
         self.buttons_text.pack(fill=tk.X, pady=(4, 12))
 
         ctk.CTkLabel(
             inner,
             text="Blocked Keywords (immediately blocks & pauses guard, one per line):",
-            text_color="#0f172a",
+            text_color="#334155",
         ).pack(anchor="w")
-        self.keywords_text = ctk.CTkTextbox(inner, height=180, font=ctk.CTkFont(family="Consolas", size=12))
+        self.keywords_text = ctk.CTkTextbox(
+            inner, height=180, font=ctk.CTkFont(family="Consolas", size=12), fg_color="#f8fafc", text_color="#0f172a", border_width=1, border_color="#cbd5e1"
+        )
         self.keywords_text.pack(fill=tk.BOTH, expand=True, pady=(4, 0))
 
     def _build_mouse_page(self) -> None:
@@ -906,7 +995,6 @@ class SmartAllowGuardApp:
         inner = ctk.CTkFrame(card, fg_color="transparent")
         inner.pack(fill=tk.BOTH, expand=True, padx=20, pady=16)
 
-        # Live 2D Multi-Monitor Map Canvas
         ctk.CTkLabel(
             inner,
             text="Live 2D Monitor Topology & Allowed Region Map",
@@ -915,7 +1003,7 @@ class SmartAllowGuardApp:
         ).pack(anchor="w", pady=(0, 6))
 
         self.minimap_canvas = tk.Canvas(
-            inner, height=150, bg="#0b1120", highlightthickness=1, highlightbackground="#334155"
+            inner, height=150, bg="#eaf0f8", highlightthickness=1, highlightbackground="#cbd5e1"
         )
         self.minimap_canvas.pack(fill=tk.X, pady=(0, 12))
 
@@ -941,13 +1029,18 @@ class SmartAllowGuardApp:
             ("Width:", self.reg_w_var),
             ("Height:", self.reg_h_var),
         ]:
-            ctk.CTkLabel(reg_row, text=label, text_color="#334155").pack(side=tk.LEFT, padx=(0, 4))
-            ctk.CTkEntry(reg_row, textvariable=var, width=80).pack(side=tk.LEFT, padx=(0, 12))
+            ctk.CTkLabel(reg_row, text=label, text_color="#475569").pack(side=tk.LEFT, padx=(0, 4))
+            ctk.CTkEntry(
+                reg_row, textvariable=var, width=80, fg_color="#f8fafc", border_color="#cbd5e1", text_color="#0f172a"
+            ).pack(side=tk.LEFT, padx=(0, 12))
 
         ctk.CTkButton(
             reg_row,
             text="Pick Screen Region Across Monitors...",
             height=32,
+            fg_color="#2563eb",
+            hover_color="#1d4ed8",
+            text_color="#ffffff",
             command=self._launch_region_picker,
         ).pack(side=tk.LEFT)
 
@@ -1009,8 +1102,10 @@ class SmartAllowGuardApp:
         ]:
             blk = ctk.CTkFrame(rl_row, fg_color="transparent")
             blk.pack(side=tk.LEFT, padx=(0, 18))
-            ctk.CTkLabel(blk, text=lbl, text_color="#334155").pack(anchor="w")
-            ctk.CTkEntry(blk, textvariable=var, width=100).pack(anchor="w", pady=(2, 0))
+            ctk.CTkLabel(blk, text=lbl, text_color="#475569").pack(anchor="w")
+            ctk.CTkEntry(
+                blk, textvariable=var, width=100, fg_color="#f8fafc", border_color="#cbd5e1", text_color="#0f172a"
+            ).pack(anchor="w", pady=(2, 0))
 
     def _refresh_2d_minimap(self) -> None:
         if not hasattr(self, "minimap_canvas") or not self.minimap_canvas.winfo_exists():
@@ -1020,11 +1115,11 @@ class SmartAllowGuardApp:
         ch = max(120, c.winfo_height())
         c.delete("all")
 
-        # Grid background
+        # Crisp light blueprint grid background
         for gx in range(0, cw, 24):
-            c.create_line(gx, 0, gx, ch, fill="#1e293b")
+            c.create_line(gx, 0, gx, ch, fill="#d8e2ef")
         for gy in range(0, ch, 24):
-            c.create_line(0, gy, cw, gy, fill="#1e293b")
+            c.create_line(0, gy, cw, gy, fill="#d8e2ef")
 
         monitors = _enumerate_monitors(
             self.root.winfo_screenwidth(), self.root.winfo_screenheight()
@@ -1047,9 +1142,9 @@ class SmartAllowGuardApp:
         for idx, m in enumerate(monitors, start=1):
             x1, y1 = map_pt(m.left, m.top)
             x2, y2 = map_pt(m.right, m.bottom)
-            c.create_rectangle(x1, y1, x2, y2, fill="#111827", outline="#475569", width=1.5)
+            c.create_rectangle(x1, y1, x2, y2, fill="#ffffff", outline="#64748b", width=1.5)
             c.create_text(
-                x1 + 6, y1 + 8, text=f"Screen {idx}", fill="#94a3b8", font=("Consolas", 9), anchor="nw"
+                x1 + 6, y1 + 8, text=f"Screen {idx}", fill="#334155", font=("Consolas", 9, "bold"), anchor="nw"
             )
 
         try:
@@ -1061,10 +1156,10 @@ class SmartAllowGuardApp:
                 x1, y1 = map_pt(rx, ry)
                 x2, y2 = map_pt(rx + rw, ry + rh)
                 c.create_rectangle(
-                    x1, y1, x2, y2, fill="#065f46", stipple="gray25", outline="#34d399", width=2, dash=(4, 3)
+                    x1, y1, x2, y2, fill="#d1fae5", stipple="gray25", outline="#16a34a", width=2, dash=(4, 3)
                 )
                 c.create_text(
-                    x1 + 5, y1 + 4, text="allowed_screen_region", fill="#6ee7b7", font=("Consolas", 8), anchor="nw"
+                    x1 + 5, y1 + 4, text="allowed_screen_region", fill="#166534", font=("Consolas", 8, "bold"), anchor="nw"
                 )
         except ValueError:
             pass
@@ -1074,7 +1169,7 @@ class SmartAllowGuardApp:
             pt = wintypes.POINT()
             if ctypes.windll.user32.GetCursorPos(ctypes.byref(pt)):
                 mx, my = map_pt(int(pt.x), int(pt.y))
-                c.create_oval(mx - 4, my - 4, mx + 4, my + 4, fill="#38bdf8", outline="#ffffff")
+                c.create_oval(mx - 4, my - 4, mx + 4, my + 4, fill="#2563eb", outline="#ffffff")
 
         if self.root.winfo_exists():
             self.root.after(600, self._refresh_2d_minimap)
@@ -1270,19 +1365,19 @@ class SmartAllowGuardApp:
         dry_suffix = "DRY-RUN" if self.config.dry_run else "LIVE"
         if self.emergency_stopped:
             self.status_var.set(f"STOPPED · {dry_suffix}")
-            self.status_label.configure(text_color="#f87171")
+            self.status_label.configure(text_color="#dc2626")
             self.btn_toggle.configure(text="Resume Guard")
-            _draw_2d_shield_badge(self.sidebar_shield, size=28, accent="#f87171")
+            _draw_2d_shield_badge(self.sidebar_shield, size=28, accent="#dc2626")
         elif self.is_running:
             self.status_var.set(f"ACTIVE · {dry_suffix}")
-            self.status_label.configure(text_color="#4ade80")
+            self.status_label.configure(text_color="#16a34a")
             self.btn_toggle.configure(text="Pause Guard")
-            _draw_2d_shield_badge(self.sidebar_shield, size=28, accent="#4ade80")
+            _draw_2d_shield_badge(self.sidebar_shield, size=28, accent="#16a34a")
         else:
             self.status_var.set(f"PAUSED · {dry_suffix}")
-            self.status_label.configure(text_color="#fbbf24")
+            self.status_label.configure(text_color="#d97706")
             self.btn_toggle.configure(text="Start Guard")
-            _draw_2d_shield_badge(self.sidebar_shield, size=28, accent="#fbbf24")
+            _draw_2d_shield_badge(self.sidebar_shield, size=28, accent="#2563eb")
         if hasattr(self, "hud") and self.hud.winfo_exists():
             self.hud.update_state(self.is_running, self.emergency_stopped, self.config.dry_run)
 
@@ -1421,6 +1516,7 @@ class SmartAllowGuardApp:
         self._render_inspector(entry)
 
     def _render_inspector(self, entry: ActivityLogEntry) -> None:
+        self._draw_pipeline_strip(entry.checks)
         self.inspector_box.configure(state="normal")
         self.inspector_box.delete("1.0", tk.END)
         lines = [f"[{entry.timestamp}] {entry.outcome.value} · {entry.process_name} · {entry.reason}"]

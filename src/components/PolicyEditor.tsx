@@ -96,12 +96,12 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       <div className="lg:col-span-7 space-y-6">
         {/* Allowed Folders */}
-        <section className="bg-white border border-slate-200 rounded-lg p-5">
+        <section className="bg-white border border-slate-200 rounded-lg p-5 shadow-xs">
           <div className="flex items-center justify-between gap-4 mb-3">
             <div>
               <h2 className="text-base font-semibold text-slate-900">Allowed Folders</h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Absolute paths only. Relative paths and <code className="font-mono">..</code> traversals are rejected.
+                Absolute paths only. Relative paths and <code className="font-mono text-slate-800">..</code> traversals are rejected.
               </p>
             </div>
             <button
@@ -124,12 +124,12 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
               }}
               onKeyDown={(e) => e.key === 'Enter' && handleAddFolder()}
               placeholder="e.g. C:\Projects\ClientPortal"
-              className="flex-1 px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900"
+              className="flex-1 px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-300 text-slate-900 rounded-md focus:outline-none focus:border-blue-600 focus:bg-white"
             />
             <button
               type="button"
               onClick={handleAddFolder}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0"
             >
               <Plus className="w-4 h-4" />
               Add Folder
@@ -137,7 +137,7 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
           </div>
           {folderError && <p className="text-xs text-red-600 mb-2">{folderError}</p>}
 
-          <div className="divide-y divide-slate-100 border border-slate-200 rounded-md mt-3">
+          <div className="divide-y divide-slate-200 border border-slate-200 bg-slate-50 rounded-md mt-3">
             {config.allowed_folders.length === 0 ? (
               <p className="px-3 py-3 text-xs text-amber-700">
                 No allowed folders configured — SmartAllowGuard will block every prompt until at least one folder is added.
@@ -166,14 +166,14 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
               onChange={(e) =>
                 onChangeConfig({ ...config, allow_process_cwd_scope: e.target.checked })
               }
-              className="rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+              className="rounded accent-blue-600"
             />
             Allow verified process working directory (CWD) when dialog text omits full path
           </label>
         </section>
 
         {/* Allowed Processes & Button Labels */}
-        <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-5">
+        <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-5 shadow-xs">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
               Allowed Processes &amp; Button Labels
@@ -198,7 +198,7 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
                     handleAddListItem('allowed_processes', newProcess, () => setNewProcess(''))
                   }
                   placeholder="e.g. msbuild.exe"
-                  className="flex-1 px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900"
+                  className="flex-1 px-3 py-1.5 text-xs font-mono bg-slate-50 border border-slate-300 text-slate-900 rounded-md focus:outline-none focus:border-blue-600 focus:bg-white"
                 />
                 <button
                   type="button"
@@ -210,7 +210,7 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
                   Add
                 </button>
               </div>
-              <div className="divide-y divide-slate-100 border border-slate-200 rounded-md">
+              <div className="divide-y divide-slate-200 border border-slate-200 bg-slate-50 rounded-md">
                 {config.allowed_processes.map((proc) => (
                   <div key={proc} className="flex items-center justify-between px-3 py-1.5 text-xs">
                     <span className="font-mono text-slate-800">{proc}</span>
@@ -240,7 +240,7 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
                     handleAddListItem('allowed_button_texts', newButton, () => setNewButton(''))
                   }
                   placeholder="e.g. Trust Folder"
-                  className="flex-1 px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900"
+                  className="flex-1 px-3 py-1.5 text-xs bg-slate-50 border border-slate-300 text-slate-900 rounded-md focus:outline-none focus:border-blue-600 focus:bg-white"
                 />
                 <button
                   type="button"
@@ -252,7 +252,7 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
                   Add
                 </button>
               </div>
-              <div className="divide-y divide-slate-100 border border-slate-200 rounded-md">
+              <div className="divide-y divide-slate-200 border border-slate-200 bg-slate-50 rounded-md">
                 {config.allowed_button_texts.map((btn) => (
                   <div key={btn} className="flex items-center justify-between px-3 py-1.5 text-xs">
                     <span className="text-slate-800">{btn}</span>
@@ -271,7 +271,7 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
         </section>
 
         {/* Non-Intrusive Multi-Screen Mouse Protection & Region */}
-        <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+        <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4 shadow-xs">
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
@@ -294,15 +294,15 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
                     },
                   })
                 }
-                className="rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+                className="rounded accent-blue-600"
               />
               Enforce Region
             </label>
           </div>
 
-          <div className="space-y-2 border border-slate-200 rounded-md p-3 bg-slate-50/70">
+          <div className="space-y-2 border border-slate-200 rounded-md p-3.5 bg-slate-50">
             <div className="text-xs font-medium text-slate-700">Click Strategy</div>
-            <label className="flex items-start gap-2 text-xs text-slate-800 cursor-pointer">
+            <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
               <input
                 type="radio"
                 name="click_strategy"
@@ -310,13 +310,13 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
                 onChange={() =>
                   onChangeConfig({ ...config, click_strategy: 'uia_no_mouse_first' })
                 }
-                className="mt-0.5 text-slate-900"
+                className="mt-0.5 accent-blue-600"
               />
               <span>
-                <strong>UIA Zero-Mouse First (Recommended)</strong> — invokes button via Windows Accessibility without moving your cursor or disturbing another monitor.
+                <strong className="text-slate-900">UIA Zero-Mouse First</strong> — invokes button via Windows Accessibility without moving your cursor or disturbing another monitor.
               </span>
             </label>
-            <label className="flex items-start gap-2 text-xs text-slate-800 cursor-pointer">
+            <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
               <input
                 type="radio"
                 name="click_strategy"
@@ -324,10 +324,10 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
                 onChange={() =>
                   onChangeConfig({ ...config, click_strategy: 'human_mouse_when_idle' })
                 }
-                className="mt-0.5 text-slate-900"
+                className="mt-0.5 accent-blue-600"
               />
               <span>
-                <strong>Human Mouse Glide When Idle</strong> — smoothly glides pointer only when idle and restores your cursor immediately after clicking.
+                <strong className="text-slate-900">Human Mouse Glide When Idle</strong> — smoothly glides pointer only when idle and restores your cursor immediately after clicking.
               </span>
             </label>
 
@@ -339,7 +339,7 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
                   onChange={(e) =>
                     onChangeConfig({ ...config, respect_active_mouse: e.target.checked })
                   }
-                  className="rounded border-slate-300 text-slate-900"
+                  className="rounded accent-blue-600"
                 />
                 Defer pointer if user mouse is active
               </label>
@@ -350,7 +350,7 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
                   onChange={(e) =>
                     onChangeConfig({ ...config, restore_cursor_after_click: e.target.checked })
                   }
-                  className="rounded border-slate-300 text-slate-900"
+                  className="rounded accent-blue-600"
                 />
                 Restore cursor &amp; window after click
               </label>
@@ -382,13 +382,13 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
                       },
                     })
                   }
-                  className="w-full px-3 py-1.5 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-md"
+                  className="w-full px-3 py-1.5 text-sm font-mono tabular-nums bg-slate-50 border border-slate-300 text-slate-900 rounded-md focus:outline-none focus:border-blue-600 focus:bg-white"
                 />
               </div>
             ))}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100">
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-200">
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">
                 Min Cooldown (s)
@@ -407,7 +407,7 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
                     },
                   })
                 }
-                className="w-full px-3 py-1.5 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-md"
+                className="w-full px-3 py-1.5 text-sm font-mono tabular-nums bg-slate-50 border border-slate-300 text-slate-900 rounded-md"
               />
             </div>
             <div>
@@ -427,7 +427,7 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
                     },
                   })
                 }
-                className="w-full px-3 py-1.5 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-md"
+                className="w-full px-3 py-1.5 text-sm font-mono tabular-nums bg-slate-50 border border-slate-300 text-slate-900 rounded-md"
               />
             </div>
             <div>
@@ -447,7 +447,7 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
                     },
                   })
                 }
-                className="w-full px-3 py-1.5 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-md"
+                className="w-full px-3 py-1.5 text-sm font-mono tabular-nums bg-slate-50 border border-slate-300 text-slate-900 rounded-md"
               />
             </div>
             <div>
@@ -465,14 +465,14 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
                     mouse_idle_guard_ms: Math.max(200, Number(e.target.value) || 1200),
                   })
                 }
-                className="w-full px-3 py-1.5 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-md"
+                className="w-full px-3 py-1.5 text-sm font-mono tabular-nums bg-slate-50 border border-slate-300 text-slate-900 rounded-md"
               />
             </div>
           </div>
         </section>
 
         {/* Blocked Keywords */}
-        <section className="bg-white border border-slate-200 rounded-lg p-5">
+        <section className="bg-white border border-slate-200 rounded-lg p-5 shadow-xs">
           <h2 className="text-base font-semibold text-slate-900">Blocked Keywords</h2>
           <p className="text-xs text-slate-500 mt-0.5 mb-3">
             High-risk terms immediately block automation and trigger a safety pause.
@@ -488,7 +488,7 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
                 handleAddListItem('blocked_keywords', newKeyword, () => setNewKeyword(''), true)
               }
               placeholder="e.g. certutil"
-              className="flex-1 px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900"
+              className="flex-1 px-3 py-1.5 text-xs font-mono bg-slate-50 border border-slate-300 text-slate-900 rounded-md focus:outline-none focus:border-blue-600 focus:bg-white"
             />
             <button
               type="button"
@@ -501,11 +501,11 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-48 overflow-y-auto border border-slate-200 rounded-md p-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-48 overflow-y-auto border border-slate-200 bg-slate-50 rounded-md p-2.5">
             {config.blocked_keywords.map((kw) => (
               <div
                 key={kw}
-                className="flex items-center justify-between gap-2 px-2 py-1 text-xs bg-slate-50 border border-slate-200 rounded"
+                className="flex items-center justify-between gap-2 px-2.5 py-1 text-xs bg-white border border-slate-200 rounded"
               >
                 <span className="font-mono text-slate-800 truncate">{kw}</span>
                 <button
@@ -522,11 +522,11 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
       </div>
 
       {/* Right: Live config.json Preview */}
-      <div className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-5 sticky top-6">
+      <div className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-5 sticky top-6 shadow-xs">
         <div className="flex items-center justify-between gap-3 pb-3 mb-3 border-b border-slate-200">
           <div>
             <h2 className="text-base font-semibold text-slate-900">config.json</h2>
-            <p className="text-xs text-slate-500">Synced with simulator &amp; ZIP export</p>
+            <p className="text-xs text-slate-500">Live policy schema</p>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -540,7 +540,7 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
             <button
               type="button"
               onClick={handleDownloadConfig}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0"
             >
               <Download className="w-3.5 h-3.5" />
               Save config.json
@@ -548,7 +548,7 @@ export const PolicyEditor: React.FC<PolicyEditorProps> = ({
           </div>
         </div>
 
-        <pre className="p-4 bg-slate-950 text-slate-100 rounded-md text-xs font-mono overflow-x-auto max-h-[600px] leading-relaxed">
+        <pre className="p-4 bg-slate-50 border border-slate-200 text-slate-800 rounded-md text-xs font-mono overflow-x-auto max-h-[600px] leading-relaxed">
           {jsonPreview}
         </pre>
       </div>

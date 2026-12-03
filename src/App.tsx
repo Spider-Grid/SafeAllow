@@ -23,10 +23,34 @@ import {
 type ActiveTab = 'simulator' | 'policy' | 'code';
 
 const TAB_LABELS: Record<ActiveTab, string> = {
-  simulator: 'Simulator & Floating HUD',
-  policy: 'Policy & Config',
-  code: 'Desktop Files & .exe Build',
+  simulator: '2D Guard Stage & Floating HUD',
+  policy: 'Policy Rules & Config',
+  code: 'Windows Project & .exe Build',
 };
+
+const SidebarShield2D: React.FC<{ accent: string }> = ({ accent }) => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0">
+    <path
+      d="M12 2L20 5.4V12.2C20 17.1 16.5 20.8 12 22C7.5 20.8 4 17.1 4 12.2V5.4L12 2Z"
+      fill="#EFF6FF"
+      stroke={accent}
+      strokeWidth="1.75"
+    />
+    <path
+      d="M12 4.4L17.6 6.9V12.1C17.6 15.7 15.2 18.6 12 19.6C8.8 18.6 6.4 15.7 6.4 12.1V6.9L12 4.4Z"
+      fill="#FFFFFF"
+      stroke="#CBD5E1"
+      strokeWidth="1"
+    />
+    <path
+      d="M8.8 12.2L11 14.4L15.4 9.8"
+      stroke={accent}
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
 
 export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('simulator');
@@ -206,17 +230,21 @@ export function App() {
       : 'Paused';
 
   const statusColor = emergencyStopped
-    ? 'text-red-700'
+    ? 'text-red-600'
     : guardActive
-      ? 'text-emerald-700'
-      : 'text-amber-700';
+      ? 'text-emerald-600'
+      : 'text-amber-600';
+
+  const shieldAccent = emergencyStopped ? '#dc2626' : guardActive ? '#16a34a' : '#2563eb';
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-[#F4F7FB] text-slate-900 flex flex-col lg:flex-row">
+      {/* Left Navigation & Guard Control Console */}
       <aside className="w-full lg:w-64 shrink-0 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col justify-between">
         <div>
-          <div className="px-5 py-4 border-b border-slate-200">
-            <span className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap">
+          <div className="px-5 py-4 border-b border-slate-200 flex items-center gap-2.5">
+            <SidebarShield2D accent={shieldAccent} />
+            <span className="text-base font-bold tracking-tight text-slate-900 whitespace-nowrap">
               SmartAllowGuard
             </span>
           </div>
@@ -224,9 +252,9 @@ export function App() {
           <nav className="p-3 space-y-1">
             {(
               [
-                { id: 'simulator', label: 'Simulator & Floating HUD', icon: Shield },
-                { id: 'policy', label: 'Policy & Config', icon: SlidersHorizontal },
-                { id: 'code', label: 'Desktop Files & .exe Build', icon: Code2 },
+                { id: 'simulator', label: '2D Stage & HUD', icon: Shield },
+                { id: 'policy', label: 'Policy & Rules', icon: SlidersHorizontal },
+                { id: 'code', label: 'Desktop Code & .exe', icon: Code2 },
               ] as const
             ).map((item) => {
               const Icon = item.icon;
@@ -238,18 +266,18 @@ export function App() {
                   onClick={() => setActiveTab(item.id)}
                   className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm rounded-md transition-colors whitespace-nowrap ${
                     active
-                      ? 'bg-slate-900 text-white font-medium'
-                      : 'text-slate-700 hover:bg-slate-100'
+                      ? 'bg-blue-50 text-blue-700 font-semibold border border-blue-200'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-transparent'
                   }`}
                 >
-                  <Icon className="w-4 h-4 shrink-0" />
+                  <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-blue-600' : 'text-slate-400'}`} />
                   <span>{item.label}</span>
                 </button>
               );
             })}
           </nav>
 
-          <div className="mx-3 mt-3 pt-4 border-t border-slate-200 space-y-4">
+          <div className="mx-3 mt-2 pt-4 border-t border-slate-200 space-y-4">
             <div className="px-1">
               <div className="text-xs font-medium text-slate-500">Guard State</div>
               <div className={`text-sm font-semibold mt-0.5 ${statusColor}`}>{statusText}</div>
@@ -259,7 +287,11 @@ export function App() {
               <button
                 type="button"
                 onClick={handleToggleGuard}
-                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors whitespace-nowrap"
+                className={`w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+                  guardActive
+                    ? 'text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300'
+                    : 'text-white bg-blue-600 hover:bg-blue-700'
+                }`}
               >
                 {guardActive ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                 {emergencyStopped
@@ -281,7 +313,7 @@ export function App() {
 
             <div className="pt-3 border-t border-slate-200 space-y-3 px-1">
               <div>
-                <div className="text-xs font-medium text-slate-700 mb-1.5">Safe Mode</div>
+                <div className="text-xs font-medium text-slate-600 mb-1.5">Safe Mode</div>
                 <div className="space-y-1.5">
                   <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
                     <input
@@ -291,7 +323,7 @@ export function App() {
                       onChange={() =>
                         setConfig((c) => ({ ...c, safe_mode: 'ask_before_clicking' }))
                       }
-                      className="text-slate-900 focus:ring-slate-900"
+                      className="accent-blue-600"
                     />
                     Ask Before Clicking
                   </label>
@@ -303,7 +335,7 @@ export function App() {
                       onChange={() =>
                         setConfig((c) => ({ ...c, safe_mode: 'auto_allow_matching' }))
                       }
-                      className="text-slate-900 focus:ring-slate-900"
+                      className="accent-blue-600"
                     />
                     Auto-Allow Matching Rules
                   </label>
@@ -315,9 +347,9 @@ export function App() {
                   type="checkbox"
                   checked={config.dry_run}
                   onChange={(e) => setConfig((c) => ({ ...c, dry_run: e.target.checked }))}
-                  className="mt-0.5 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+                  className="mt-0.5 rounded accent-blue-600"
                 />
-                <span>Dry-Run / Simulate (never send real clicks)</span>
+                <span>Dry-Run / Simulate only</span>
               </label>
 
               <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
@@ -327,7 +359,7 @@ export function App() {
                   onChange={(e) =>
                     setConfig((c) => ({ ...c, show_floating_hud: e.target.checked }))
                   }
-                  className="mt-0.5 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+                  className="mt-0.5 rounded accent-blue-600"
                 />
                 <span>Floating On-Screen HUD</span>
               </label>
@@ -336,40 +368,41 @@ export function App() {
         </div>
 
         <div className="p-4 border-t border-slate-200 text-xs text-slate-500">
-          <div>Windows 10/11 Desktop Project</div>
-          <div className="mt-0.5 font-mono tabular-nums">
+          <div>Windows 10/11 Desktop Guard</div>
+          <div className="mt-0.5 font-mono tabular-nums text-slate-700">
             {config.allowed_folders.length} folder · {config.allowed_processes.length} apps
           </div>
         </div>
       </aside>
 
+      {/* Main Content Workspace */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="bg-white border-b border-slate-200 px-6 py-3.5 flex items-center justify-between gap-6">
+        <header className="bg-white border-b border-slate-200 px-6 py-3.5 flex items-center justify-between gap-8">
           <div className="flex items-center gap-2 text-sm min-w-0">
             <span className="text-slate-500 whitespace-nowrap">SmartAllowGuard</span>
             <span className="text-slate-300" aria-hidden="true">/</span>
             <h1 className="font-semibold text-slate-900 truncate">{TAB_LABELS[activeTab]}</h1>
           </div>
 
-          <div className="flex items-center gap-5 shrink-0">
-            <span className="hidden md:inline text-xs text-slate-500 whitespace-nowrap">
+          <div className="flex items-center gap-6 shrink-0">
+            <span className="hidden md:inline text-xs text-slate-500 whitespace-nowrap font-mono">
               {config.dry_run ? 'Dry-Run On' : 'Live Mode'}
-              <span className="mx-1.5" aria-hidden="true">·</span>
+              <span className="mx-2 text-slate-300" aria-hidden="true">·</span>
               {config.click_strategy === 'uia_no_mouse_first'
-                ? 'Zero-Mouse UIA'
-                : 'Idle-Guarded Mouse'}
+                ? 'UIA Zero-Mouse'
+                : 'Idle Mouse Glide'}
             </span>
             <button
               type="button"
               onClick={() => setActiveTab(activeTab === 'code' ? 'simulator' : 'code')}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0"
             >
-              {activeTab === 'code' ? 'Back to Simulator' : 'View Desktop Code & .exe Guide'}
+              {activeTab === 'code' ? 'Back to 2D Stage' : 'Desktop Code & .exe Guide'}
             </button>
           </div>
         </header>
 
-        <main className="flex-1 p-6 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 p-5 lg:p-6 max-w-[1440px] w-full mx-auto">
           {activeTab === 'simulator' && (
             <GuardSimulator
               config={config}
@@ -397,7 +430,7 @@ export function App() {
 
       {pendingApproval && pendingApproval.decision.target_button && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="approval-title"
@@ -427,7 +460,7 @@ export function App() {
               </div>
               <div className="flex justify-between gap-4">
                 <span className="text-slate-500">Target Button</span>
-                <span className="font-mono text-slate-900">
+                <span className="font-mono text-blue-700 font-semibold">
                   {pendingApproval.decision.target_button.text} at (
                   {Math.round(
                     (pendingApproval.decision.target_button.rect.left +
@@ -445,7 +478,7 @@ export function App() {
               </div>
             </div>
 
-            <p className="text-xs font-mono text-slate-700 bg-white border border-slate-200 rounded p-3 whitespace-pre-wrap">
+            <p className="text-xs font-mono text-slate-800 bg-slate-50 border border-slate-200 rounded p-3 whitespace-pre-wrap">
               {pendingApproval.context.prompt_text}
             </p>
 
@@ -460,7 +493,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => handleResolveApproval(true)}
-                className="px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-md transition-colors"
+                className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-md transition-colors"
               >
                 Allow Once
               </button>
